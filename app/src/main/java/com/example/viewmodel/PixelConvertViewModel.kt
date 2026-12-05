@@ -1,0 +1,229 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.converter.ImageConversionException
+import com.example.converter.ImageConverter
+import com.example.data.ConversionRequest
+import com.example.data.ConversionStage
+import com.example.data.ConversionStatus
+import com.example.data.OutputFormat
+import com.example.data.PixelConvertUiState
+import com.example.data.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class PixelConvertViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val converter = ImageConverter(application.applicationContext)
+
+    private val _uiState = MutableStateFlow(PixelConvertUiState())
+    val uiState: StateFlow<PixelConvertUiState> = _uiState.asStateFlow()
+
+    private var activeJob: Job? = null
+
+    fun onImageSelected(uri: Uri) {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(
+                    status = ConversionStatus.LoadingImage,
+                    pendingPermissionRetry = false
+                )
+            }
+            try {
+                val info = converter.inspectImage(uri)
+                val previousPreview = _uiState.value.selectedImage?.previewBitmap
+                val suggestedFormat = info.detectedFormat.suggestedTargetFormat()
+
+                _uiState.update { current ->
+                    current.copy(
+                        selectedImage = info,
+                        selectedOutputFormat = suggestedFormat,
+                        customFileName = info.baseName,
+                        status = ConversionStatus.Idle
+                    )
+                }
+
+                if (previousPreview != null && previousPreview !== info.previewBitmap && !previousPreview.isRecycled) {
+                    previousPreview.recycle()
+                }
+            } catch (e: ImageConversionException) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            e.message ?: "Unable to load the selected image."
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            "Could not read the selected file. Please select a valid image."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun onOutputFormatSelected(format: OutputFormat) {
+        _uiState.update { current ->
+            val nextStatus = if (current.status is ConversionStatus.Success || current.status is ConversionStatus.Error) {
+                ConversionStatus.Idle
+            } else {
+                current.status
+            }
+            current.copy(
+                selectedOutputFormat = format,
+                status = nextStatus
+            )
+        }
+    }
+
+    fun onQualityChanged(quality: Int) {
+        _uiState.update { current ->
+            val nextStatus = if (current.status is ConversionStatus.Success) {
+                ConversionStatus.Idle
+            } else {
+                current.status
+            }
+            current.copy(
+                quality = quality.coerceIn(0, 100),
+                status = nextStatus
+            )
+        }
+    }
+
+    fun onFileNameChanged(name: String) {
+        _uiState.update { current ->
+            val nextStatus = if (current.status is ConversionStatus.Success) {
+                ConversionStatus.Idle
+            } else {
+                current.status
+            }
+            current.copy(
+                customFileName = name,
+                status = nextStatus
+            )
+        }
+    }
+
+    fun onCycleThemeMode() {
+        _uiState.update { current ->
+            val next = when (current.themeMode) {
+                ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                ThemeMode.LIGHT -> ThemeMode.DARK
+                ThemeMode.DARK -> ThemeMode.SYSTEM
+            }
+            current.copy(themeMode = next)
+        }
+    }
+
+    fun onThemeModeSelected(mode: ThemeMode) {
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun onPermissionRequired() {
+        _uiState.update { it.copy(pendingPermissionRetry = true) }
+    }
+
+    fun onPermissionResult(granted: Boolean) {
+        val shouldRetry = _uiState.value.pendingPermissionRetry
+        _uiState.update { it.copy(pendingPermissionRetry = false) }
+        if (granted && shouldRetry) {
+            startConversion()
+        } else if (!granted) {
+            _uiState.update {
+                it.copy(
+                    status = ConversionStatus.Error(
+                        "Storage permission is required on Android 8–9 to save into Pictures/ImageConv."
+                    )
+                )
+            }
+        }
+    }
+
+    fun startConversion() {
+        val snapshot = _uiState.value
+        val selected = snapshot.selectedImage ?: return
+        if (snapshot.status is ConversionStatus.Converting) return
+
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(status = ConversionStatus.Converting(ConversionStage.READING))
+            }
+            try {
+                val request = ConversionRequest(
+                    sourceUri = selected.uri,
+                    outputFormat = snapshot.selectedOutputFormat,
+                    quality = snapshot.quality,
+                    customFileName = snapshot.customFileName.ifBlank { selected.baseName },
+                    sourceSizeBytes = selected.sizeBytes
+                )
+                val result = converter.convertAndSave(request) { stage ->
+                    _uiState.update { current ->
+                        current.copy(status = ConversionStatus.Converting(stage))
+                    }
+                }
+                _uiState.update {
+                    it.copy(status = ConversionStatus.Success(result))
+                }
+            } catch (e: ImageConversionException) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            e.message ?: "Image conversion failed."
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            "Unexpected conversion error. Please try again."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearSelection() {
+        activeJob?.cancel()
+        val oldPreview = _uiState.value.selectedImage?.previewBitmap
+        _uiState.update { current ->
+            PixelConvertUiState(themeMode = current.themeMode)
+        }
+        if (oldPreview != null && !oldPreview.isRecycled) {
+            oldPreview.recycle()
+        }
+    }
+
+    fun dismissError() {
+        _uiState.update { current ->
+            if (current.status is ConversionStatus.Error) {
+                current.copy(status = ConversionStatus.Idle)
+            } else {
+                current
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        val preview = _uiState.value.selectedImage?.previewBitmap
+        if (preview != null && !preview.isRecycled) {
+            preview.recycle()
+        }
+    }
+}
