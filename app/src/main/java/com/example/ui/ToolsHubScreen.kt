@@ -50,9 +50,11 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,6 +88,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ThemeMode
+import com.example.update.AppUpdateChecker
+import com.example.update.AppUpdateInfo
+import com.example.update.UpdateCheckState
 
 const val ROUTE_TOOLS = "tools_hub"
 const val ROUTE_SETTINGS = "settings"
@@ -353,8 +360,12 @@ fun ToolsHubScreen(
     themeMode: ThemeMode,
     onCycleTheme: () -> Unit,
     onOpenTool: (String) -> Unit,
+    updateState: UpdateCheckState = UpdateCheckState.Idle,
+    updateBannerDismissed: Boolean = false,
+    onDismissUpdateBanner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     val themeIcon = when (themeMode) {
         ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
@@ -451,6 +462,18 @@ fun ToolsHubScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
+                    // Show Update Available Banner when a newer GitHub release is detected
+                    val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
+                    if (availableUpdate != null && !updateBannerDismissed) {
+                        UpdateAvailableBanner(
+                            info = availableUpdate,
+                            onUpdateClick = {
+                                AppUpdateChecker.openGitHubDownloadPage(context, availableUpdate.releasePageUrl)
+                            },
+                            onDismiss = onDismissUpdateBanner
+                        )
+                    }
+
                     // Search bar
                     OutlinedTextField(
                         value = searchQuery,
@@ -531,6 +554,84 @@ fun ToolsHubScreen(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableBanner(
+    info: AppUpdateInfo,
+    onUpdateClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hub_update_banner"),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .padding(9.dp)
+                            .size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.update_available_banner_title, info.latestVersion),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = info.releaseNotes.lineSequence().firstOrNull { it.isNotBlank() }?.take(110)
+                            ?: stringResource(R.string.update_available_banner_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("hub_update_later_button")
+                ) {
+                    Text(stringResource(R.string.update_dismiss_later))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Button(
+                    onClick = onUpdateClick,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("hub_update_now_button")
+                ) {
+                    Text(stringResource(R.string.update_now_button))
                 }
             }
         }

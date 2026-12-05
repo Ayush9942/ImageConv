@@ -191,7 +191,8 @@ The included workflow at `.github/workflows/android.yml` builds automatically on
 
 ## Permissions & Privacy
 
-- **100% On-Device Processing**: All image, PDF, scanner, and OCR operations run locally on your device. ImageConv does not request `INTERNET` permission and never uploads your files.
+- **100% On-Device Processing**: All image, PDF, scanner, and OCR operations run locally on your device. Your photos and documents are never uploaded anywhere.
+- **Optional Update Check (`INTERNET`)**: Used solely to check the public GitHub Releases API (`Ayush9942/ImageConv`) for newer app versions and direct you to the official GitHub Releases download page when an update is available.
 - **No Broad Media Storage Permissions**: Media and document picking relies on the zero-permission Android Photo Picker (`PickVisualMedia`) and Storage Access Framework (`OpenDocument` / `CreateDocument`).
 - **Camera Permission (Runtime, Optional)**: Requested only when you tap **Camera Scan** inside the Document Scanner. You can also import existing photos without granting camera access.
 - **Gallery Export**: Uses `MediaStore` with zero runtime permissions on Android 10+ (API 29+), and scoped `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`) only when saving to Gallery on Android 8.0–9.

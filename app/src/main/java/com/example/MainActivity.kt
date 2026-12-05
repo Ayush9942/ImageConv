@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -107,6 +109,7 @@ import com.example.ui.tools.ReorderPagesPdfScreen
 import com.example.ui.tools.RotatePdfScreen
 import com.example.ui.tools.SplitPdfScreen
 import com.example.ui.tools.SvgViewerScreen
+import com.example.update.UpdateCheckState
 import com.example.viewmodel.PixelConvertViewModel
 
 class MainActivity : ComponentActivity() {
@@ -165,6 +168,9 @@ private fun ImageConvApp(
     onConverterTriggerHandled: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val updateBannerDismissed by viewModel.updateBannerDismissed.collectAsStateWithLifecycle()
+    val hasAvailableUpdate = updateState is UpdateCheckState.UpdateAvailable
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_TOOLS
@@ -223,10 +229,14 @@ private fun ImageConvApp(
                         selected = currentRoute == ROUTE_SETTINGS,
                         onClick = { navigateToTopTab(ROUTE_SETTINGS) },
                         icon = {
-                            Icon(
-                                imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.nav_settings)
-                            )
+                            BadgedBox(
+                                badge = { if (hasAvailableUpdate) Badge() }
+                            ) {
+                                Icon(
+                                    imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                    contentDescription = stringResource(R.string.nav_settings)
+                                )
+                            }
                         },
                         label = { Text(stringResource(R.string.nav_settings)) },
                         modifier = Modifier.testTag("nav_rail_settings")
@@ -238,6 +248,8 @@ private fun ImageConvApp(
                     navController = navController,
                     viewModel = viewModel,
                     themeMode = uiState.themeMode,
+                    updateState = updateState,
+                    updateBannerDismissed = updateBannerDismissed,
                     onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
                     modifier = Modifier.weight(1f)
                 )
@@ -268,10 +280,14 @@ private fun ImageConvApp(
                                 selected = currentRoute == ROUTE_SETTINGS,
                                 onClick = { navigateToTopTab(ROUTE_SETTINGS) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                        contentDescription = stringResource(R.string.nav_settings)
-                                    )
+                                    BadgedBox(
+                                        badge = { if (hasAvailableUpdate) Badge() }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                            contentDescription = stringResource(R.string.nav_settings)
+                                        )
+                                    }
                                 },
                                 label = { Text(stringResource(R.string.nav_settings)) },
                                 modifier = Modifier.testTag("nav_bar_settings")
@@ -284,6 +300,8 @@ private fun ImageConvApp(
                     navController = navController,
                     viewModel = viewModel,
                     themeMode = uiState.themeMode,
+                    updateState = updateState,
+                    updateBannerDismissed = updateBannerDismissed,
                     onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
                     modifier = Modifier
                         .fillMaxSize()
@@ -299,6 +317,8 @@ private fun ImageConvNavHost(
     navController: NavHostController,
     viewModel: PixelConvertViewModel,
     themeMode: ThemeMode,
+    updateState: UpdateCheckState,
+    updateBannerDismissed: Boolean,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -342,7 +362,10 @@ private fun ImageConvNavHost(
                     navController.navigate(route) {
                         launchSingleTop = true
                     }
-                }
+                },
+                updateState = updateState,
+                updateBannerDismissed = updateBannerDismissed,
+                onDismissUpdateBanner = viewModel::dismissUpdateBanner
             )
         }
         composable(route = ROUTE_SETTINGS) {
@@ -350,6 +373,8 @@ private fun ImageConvNavHost(
                 themeMode = themeMode,
                 onThemeModeSelected = viewModel::onThemeModeSelected,
                 onNavigateBack = goBack,
+                updateState = updateState,
+                onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                 showBackButton = false
             )
         }

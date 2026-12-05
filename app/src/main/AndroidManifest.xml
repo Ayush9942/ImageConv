@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Optional internet access used solely to check GitHub Releases for app updates.
+         All image, PDF, scanner, and OCR processing runs 100% offline on device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Camera permission for Document Scanner photo capture (requested at runtime) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature

@@ -12,6 +12,8 @@ import com.example.data.ConversionStatus
 import com.example.data.OutputFormat
 import com.example.data.PixelConvertUiState
 import com.example.data.ThemeMode
+import com.example.update.AppUpdateChecker
+import com.example.update.UpdateCheckState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +29,42 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
     private val _uiState = MutableStateFlow(PixelConvertUiState())
     val uiState: StateFlow<PixelConvertUiState> = _uiState.asStateFlow()
 
+    private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
+    val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
+
+    private val _updateBannerDismissed = MutableStateFlow(false)
+    val updateBannerDismissed: StateFlow<Boolean> = _updateBannerDismissed.asStateFlow()
+
     private var activeJob: Job? = null
+    private var updateCheckJob: Job? = null
+
+    init {
+        checkForUpdates(manual = false)
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch(Dispatchers.IO) {
+            if (manual) {
+                _updateState.value = UpdateCheckState.Checking
+            }
+            val currentVersion = AppUpdateChecker.resolveInstalledVersionName(getApplication())
+            val result = AppUpdateChecker.checkForUpdate(currentVersion)
+            if (!manual && result is UpdateCheckState.Error) {
+                // Fail silently on automatic startup check when device is offline
+                _updateState.value = UpdateCheckState.Idle
+            } else {
+                _updateState.value = result
+                if (result is UpdateCheckState.UpdateAvailable) {
+                    _updateBannerDismissed.value = false
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _updateBannerDismissed.value = true
+    }
 
     fun onImageSelected(uri: Uri) {
         activeJob?.cancel()

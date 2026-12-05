@@ -64,6 +64,17 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_about_developer_section">About &amp; Developer</string>
+    <string name="settings_updates_section">App Updates</string>
+    <string name="update_available_title">Update Available</string>
+    <string name="update_available_banner_title">ImageConv v%1$s is available</string>
+    <string name="update_available_banner_subtitle">A newer release is ready to download from GitHub.</string>
+    <string name="update_now_button">Update</string>
+    <string name="update_download_github_button">Download Update on GitHub</string>
+    <string name="update_check_button">Check for Updates</string>
+    <string name="update_checking_status">Checking GitHub for updates…</string>
+    <string name="update_up_to_date_status">You are using the latest version (v%1$s).</string>
+    <string name="update_view_releases_button">GitHub Releases</string>
+    <string name="update_dismiss_later">Later</string>
     <string name="about_version_format">Version %1$s</string>
     <string name="about_app_description">A complete offline Image &amp; PDF utility toolkit for Android featuring format conversion, compression, resizing, editing, EXIF metadata, full PDF tools, a multi-page Document Scanner, on-device OCR, and developer utilities.</string>
     <string name="developer_credit">Developed by Ayush Ranjan</string>

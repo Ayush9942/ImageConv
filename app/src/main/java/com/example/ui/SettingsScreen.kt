@@ -31,16 +31,23 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,12 +68,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.ThemeMode
 import com.example.data.ToolkitExportHelper
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.update.AppUpdateChecker
+import com.example.update.UpdateCheckState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,6 +90,8 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onNavigateBack: () -> Unit,
+    updateState: UpdateCheckState = UpdateCheckState.Idle,
+    onCheckForUpdates: () -> Unit = {},
     showBackButton: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -164,6 +176,14 @@ fun SettingsScreen(
                             snackbarHostState.showSnackbar(cacheClearedText)
                         }
                     }
+                )
+
+                SettingsSectionHeader(text = stringResource(R.string.settings_updates_section))
+                AppUpdatesCard(
+                    installedVersion = installedVersion,
+                    updateState = updateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onOpenDownloadUrl = { url -> handleOpenExternalLink(url) }
                 )
 
                 SettingsSectionHeader(text = stringResource(R.string.settings_about_developer_section))
@@ -350,6 +370,176 @@ private fun CacheManagementCard(
                     .testTag("settings_clear_cache_button")
             ) {
                 Text(stringResource(R.string.settings_clear_cache_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdatesCard(
+    installedVersion: String,
+    updateState: UpdateCheckState,
+    onCheckForUpdates: () -> Unit,
+    onOpenDownloadUrl: (String) -> Unit
+) {
+    val isUpdateAvailable = updateState is UpdateCheckState.UpdateAvailable
+    val isChecking = updateState is UpdateCheckState.Checking
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_updates_card"),
+        shape = RoundedCornerShape(22.dp),
+        color = if (isUpdateAvailable) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        border = BorderStroke(
+            width = if (isUpdateAvailable) 1.5.dp else 1.dp,
+            color = if (isUpdateAvailable) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isUpdateAvailable) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (updateState is UpdateCheckState.UpToDate) {
+                            Icons.Rounded.CheckCircle
+                        } else {
+                            Icons.Outlined.SystemUpdate
+                        },
+                        contentDescription = null,
+                        tint = if (isUpdateAvailable) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        modifier = Modifier
+                            .padding(9.dp)
+                            .size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (updateState) {
+                            is UpdateCheckState.UpdateAvailable ->
+                                stringResource(R.string.update_available_banner_title, updateState.info.latestVersion)
+                            is UpdateCheckState.Checking ->
+                                stringResource(R.string.update_checking_status)
+                            is UpdateCheckState.UpToDate ->
+                                stringResource(R.string.update_up_to_date_status, installedVersion)
+                            is UpdateCheckState.Error ->
+                                "Update Check Failed"
+                            UpdateCheckState.Idle ->
+                                stringResource(R.string.about_version_format, installedVersion)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = when (updateState) {
+                            is UpdateCheckState.UpdateAvailable ->
+                                updateState.info.apkAssetName?.let { "GitHub Release • $it" }
+                                    ?: stringResource(R.string.update_available_banner_subtitle)
+                            is UpdateCheckState.Error ->
+                                updateState.message
+                            else ->
+                                "Installed: v$installedVersion  •  Checks official GitHub Releases"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (updateState is UpdateCheckState.UpdateAvailable) {
+                if (updateState.info.releaseNotes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)
+                    ) {
+                        Text(
+                            text = updateState.info.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp)
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { onOpenDownloadUrl(updateState.info.releasePageUrl) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("settings_download_update_button")
+                ) {
+                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(stringResource(R.string.update_download_github_button))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onCheckForUpdates,
+                    enabled = !isChecking,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("settings_check_updates_button")
+                ) {
+                    if (isChecking) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(stringResource(R.string.update_check_button), maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = { onOpenDownloadUrl(AppUpdateChecker.GITHUB_RELEASES_PAGE_URL) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("settings_open_releases_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(stringResource(R.string.update_view_releases_button), maxLines = 1)
+                }
             }
         }
     }

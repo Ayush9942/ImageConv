@@ -22,6 +22,7 @@ import com.example.tools.scanner.DocumentScannerEngine
 import com.example.tools.scanner.NormalizedPoint
 import com.example.tools.scanner.ScanFilter
 import com.example.tools.utilities.MoreUtilitiesEngine
+import com.example.update.AppUpdateChecker
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -267,5 +268,34 @@ class ExampleRobolectricTest {
 
         bmp.recycle()
         decoded.recycle()
+    }
+
+    @Test
+    fun `app update checker compares semantic versions and parses github release json`() {
+        assertTrue(AppUpdateChecker.isNewerVersion("v2.1", "2.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.0.1", "2.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v2.10", "v2.2"))
+        assertTrue(AppUpdateChecker.isNewerVersion("3.0", "2.9.9"))
+        assertFalse(AppUpdateChecker.isNewerVersion("v2.0", "2.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.9.5", "2.0"))
+
+        val sampleJson = """
+            {
+              "tag_name": "v2.1",
+              "name": "ImageConv v2.1",
+              "body": "Faster PDF compression and UI polish.",
+              "html_url": "https://github.com/Ayush9942/ImageConv/releases/tag/v2.1",
+              "draft": false,
+              "assets": [
+                {"name": "ImageConv-v2.1.apk"}
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = AppUpdateChecker.parseLatestReleaseJson(sampleJson)
+        assertNotNull(parsed)
+        assertEquals("2.1", parsed!!.latestVersion)
+        assertEquals("https://github.com/Ayush9942/ImageConv/releases/tag/v2.1", parsed.releasePageUrl)
+        assertEquals("ImageConv-v2.1.apk", parsed.apkAssetName)
     }
 }
