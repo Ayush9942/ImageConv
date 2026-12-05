@@ -3,6 +3,12 @@
     <cache-path
         name="converted_cache"
         path="converted/" />
+    <cache-path
+        name="exports_cache"
+        path="exports/" />
+    <cache-path
+        name="scanner_cache"
+        path="scanner/" />
     <external-path
         name="pictures_gallery"
         path="Pictures/" />

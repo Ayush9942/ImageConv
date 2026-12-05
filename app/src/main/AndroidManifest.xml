@@ -2,8 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Only required on Android 8.0–9 (API 26–28) to save converted images to Pictures/PixelConvert.
-         On Android 10+ (API 29+), MediaStore Scoped Storage requires zero storage permissions. -->
+    <!-- Camera permission for Document Scanner photo capture (requested at runtime) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <!-- Only required on Android 8.0–9 (API 26–28) when saving images to Gallery.
+         On Android 10+ (API 29+), MediaStore requires zero storage permissions. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -26,7 +32,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Also allow users to send/share an image directly into PixelConvert -->
+            <!-- Allow receiving shared images directly into ImageConv -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

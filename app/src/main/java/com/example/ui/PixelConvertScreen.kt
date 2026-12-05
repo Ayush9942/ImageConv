@@ -86,6 +86,7 @@ import kotlinx.coroutines.launch
 fun PixelConvertScreen(
     viewModel: PixelConvertViewModel,
     onOpenSettings: () -> Unit,
+    onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -161,7 +162,13 @@ fun PixelConvertScreen(
             PixelConvertTopBar(
                 hasSelectedImage = uiState.selectedImage != null,
                 themeMode = uiState.themeMode,
-                onBackToPicker = viewModel::clearSelection,
+                onBackClick = {
+                    if (uiState.selectedImage != null) {
+                        viewModel.clearSelection()
+                    } else {
+                        onNavigateBack()
+                    }
+                },
                 onCycleTheme = viewModel::onCycleThemeMode,
                 onOpenSettings = onOpenSettings
             )
@@ -238,7 +245,7 @@ fun PixelConvertScreen(
 private fun PixelConvertTopBar(
     hasSelectedImage: Boolean,
     themeMode: ThemeMode,
-    onBackToPicker: () -> Unit,
+    onBackClick: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -253,39 +260,23 @@ private fun PixelConvertTopBar(
             containerColor = MaterialTheme.colorScheme.background
         ),
         navigationIcon = {
-            if (hasSelectedImage) {
-                IconButton(
-                    onClick = onBackToPicker,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("converter_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.navigate_back_cd),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .size(36.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_imageconv_logo),
-                        contentDescription = stringResource(R.string.app_logo_cd),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("converter_back_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.navigate_back_cd),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
         },
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = if (hasSelectedImage) stringResource(R.string.app_subtitle) else stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )

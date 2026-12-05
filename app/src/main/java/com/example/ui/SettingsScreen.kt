@@ -29,12 +29,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,8 +65,11 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.ThemeMode
+import com.example.data.ToolkitExportHelper
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val DEVELOPER_TELEGRAM_URL = "https://t.me/ayush9942"
 private const val DEVELOPER_GITHUB_URL = "https://github.com/ayush9942"
@@ -75,6 +80,7 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -82,6 +88,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val installedVersion = remember(context) { resolveInstalledVersionName(context) }
     val linkErrorText = stringResource(R.string.unable_to_open_link)
+    val cacheClearedText = stringResource(R.string.settings_cache_cleared)
 
     val handleOpenExternalLink: (String) -> Unit = { url ->
         val opened = openExternalLink(context, url)
@@ -103,16 +110,18 @@ fun SettingsScreen(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
                 navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("settings_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.navigate_back_cd)
-                        )
+                    if (showBackButton) {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.navigate_back_cd)
+                            )
+                        }
                     }
                 },
                 title = {
@@ -143,6 +152,18 @@ fun SettingsScreen(
                 AppearanceSelectorCard(
                     selectedMode = themeMode,
                     onModeSelected = onThemeModeSelected
+                )
+
+                SettingsSectionHeader(text = stringResource(R.string.settings_storage_section))
+                CacheManagementCard(
+                    onClearCache = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                ToolkitExportHelper.clearAllToolCache(context)
+                            }
+                            snackbarHostState.showSnackbar(cacheClearedText)
+                        }
+                    }
                 )
 
                 SettingsSectionHeader(text = stringResource(R.string.settings_about_developer_section))
@@ -270,6 +291,66 @@ private fun ThemeOptionTile(
                     MaterialTheme.colorScheme.onSurface
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun CacheManagementCard(
+    onClearCache: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CleaningServices,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier
+                            .padding(9.dp)
+                            .size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_clear_cache_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_clear_cache_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onClearCache,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("settings_clear_cache_button")
+            ) {
+                Text(stringResource(R.string.settings_clear_cache_action))
+            }
         }
     }
 }

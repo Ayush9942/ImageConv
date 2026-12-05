@@ -1,14 +1,15 @@
 # ImageConv
 
-**ImageConv** — *Image Format Converter*  
+**ImageConv v2.0** — *Image & PDF Utility Toolkit*  
 *Convert Images. Effortlessly.*
 
-**ImageConv** is a lightweight, offline native Android image format converter built with Kotlin, Jetpack Compose, and Material 3. It decodes and re-encodes images directly on your device—preserving original dimensions, managing transparency accurately, and letting you open, share, or transfer converted photos directly to your Gallery on demand.
+**ImageConv** is a fast, 100% offline native Android toolkit built with Kotlin, Jetpack Compose, and Material 3. Starting from its signature Image Format Converter, ImageConv v2.0 expands into a complete 25-tool suite covering Image Tools, full PDF editing and management, a multi-page Document Scanner, on-device OCR, and handy media utilities—all running locally on your device without forced app storage folders or cloud uploads.
 
 ## Table of Contents
 
+- [Main Navigation](#main-navigation)
+- [Toolkit Features (25 Offline Tools)](#toolkit-features-25-offline-tools)
 - [Supported Image Formats](#supported-image-formats)
-- [Key Features](#key-features)
 - [Technical Architecture](#technical-architecture)
 - [Requirements](#requirements)
 - [Download & Install APK (GitHub Actions)](#download--install-apk-github-actions)
@@ -20,9 +21,49 @@
 - [Developer](#developer)
 - [License](#license)
 
-## Supported Image Formats
+## Main Navigation
 
-ImageConv performs real pixel decoding and format re-encoding rather than renaming file extensions.
+ImageConv uses a clean two-section navigation structure with adaptive `NavigationBar` (phones) and `NavigationRail` (tablets/landscape):
+
+- **Tools**: Searchable hub organizing all Image Tools, the Document Scanner, PDF Tools, and More Utilities.
+- **Settings**: Appearance selector (System, Light, Dark), temporary working-cache cleanup, and the **About & Developer** section.
+
+## Toolkit Features (25 Offline Tools)
+
+### Image Tools (5)
+- **Image Format Converter**: Real pixel decoding and re-encoding across `JPG`, `JPEG`, `PNG`, `WEBP`, and `BMP` with automatic header format detection, transparency handling (preserved in PNG/WEBP/32-bit BMP; solid white fill for JPG/JPEG), EXIF orientation correction, quality control (`0–100`), and custom filenames.
+- **Image Compressor**: Compress single or batch images using a custom quality slider or binary-search target file size in KB.
+- **Image Resizer**: Resize single or batch images with custom pixel dimensions, aspect ratio lock, and quick scale presets (`25%`, `50%`, `75%`, `150%`).
+- **Image Editor**: Interactive crop overlay, 90° rotate, horizontal/vertical flip, brightness, contrast, saturation controls, and 8 live visual filters.
+- **EXIF Viewer & Metadata Editor**: Inspect camera, date, lens, and GPS metadata, edit tags or strip private metadata cleanly, and export a new copy without altering the original file.
+
+### Document Scanner (1)
+- **Multi-Page Document Scanner**: Capture with your device camera or import photos, run automatic document edge detection, fine-tune all 4 corners manually, apply homography perspective correction, remove uneven shadows and whiten paper backgrounds, choose `Magic Color`, `B&W`, `Grayscale`, or `Original` filters, reorder/manage multiple pages, and export as a clean multi-page **PDF** or **JPG/PNG** images.
+
+### PDF Tools (13)
+- **Image to PDF**: Combine one or multiple images into a single PDF with `Fit Image`, `A4`, or `Letter` page sizing and adjustable margins.
+- **PDF to Image**: Render PDF pages into crisp `JPG` or `PNG` images with custom scale/DPI.
+- **PDF Compressor**: Re-encode PDF pages at configurable quality and resolution presets to reduce file size.
+- **Merge PDF**: Combine multiple PDF documents in custom order into a single file.
+- **Split PDF**: Extract custom page ranges (e.g., `1-3, 5, 7-9`) into a new PDF.
+- **Add Pages to PDF**: Append pages from another PDF or insert images into an existing PDF.
+- **Remove Pages**: Select and remove unwanted pages cleanly.
+- **Reorder Pages**: Rearrange PDF page order interactively before saving.
+- **Rotate PDF Pages**: Rotate all pages or a specific page range by `90°`, `180°`, or `270°`.
+- **PDF Editor**: Tap-to-place custom text, add highlight annotations, draw hand-drawn signatures on a touch canvas, and stamp diagonal single-page or all-page watermarks.
+- **PDF Metadata Viewer**: Inspect page count, file size, PDF version, encryption status, title, author, subject, creator, producer, and timestamps.
+- **Page Numbering**: Stamp customizable page numbers (`1`, `1 / N`, `Page 1 of N`) in 5 header/footer positions.
+- **PDF Password Protection**: Encrypt PDFs with user and owner passwords using standard AES-128 PDF encryption.
+
+### More Utilities (6)
+- **OCR Text Extractor**: Extract selectable, editable text from images and multi-page PDFs completely offline via on-device ML Kit Text Recognition, with Copy All and `.txt` export.
+- **Base64 Image Converter**: Encode images to Base64 (with optional Data URI prefix) or decode Base64 strings back into `PNG`, `JPG`, or `WEBP` images.
+- **Color Picker**: Tap or drag across any image to sample exact `HEX`, `RGB`, and `HSL` values with one-tap copy plus an auto-extracted 6-color dominant palette.
+- **Image Comparison**: Interactive draggable before/after split curtain with side-by-side resolution and file-size delta metrics.
+- **Image Contact Sheet**: Arrange up to 30 photos into a customizable grid sheet with column count, spacing, light/dark canvas, and optional filename captions.
+- **SVG Viewer**: Open `.svg` files or paste raw SVG XML, inspect intrinsic dimensions and `viewBox`, zoom with Checkerboard/White/Dark backdrops, and export high-resolution `1x–4x` `PNG` or `JPG` images.
+
+## Supported Image Formats
 
 | Format | Input Support | Output Support | Transparency | Quality Slider (0–100) | Notes |
 | --- | :---: | :---: | :---: | :---: | --- |
@@ -31,36 +72,21 @@ ImageConv performs real pixel decoding and format re-encoding rather than renami
 | **PNG** | Yes | Yes | Preserved (alpha) | Lossless | Lossless compression with full alpha channel |
 | **WEBP** | Yes | Yes | Preserved (alpha) | Yes | Uses lossless WebP at 100% on Android 11+ |
 | **BMP** | Yes | Yes | Preserved (32-bit BGRA) | Lossless | 24-bit BGR for opaque, 32-bit BGRA for transparent images |
-| **GIF / HEIF / AVIF** | Yes | — | Preserved when decoding | — | Can be opened as source images and converted to any output format above |
-
-## Key Features
-
-- **Gallery & File Manager Selection**: Choose photos via the Android Photo Picker or browse any folder using the system Storage Access Framework file picker. Also supports receiving images via Android's system **Share** sheet.
-- **Automatic Format Detection**: Inspects binary file header signatures (magic bytes) to detect the true original format, even if a filename has a missing or misleading extension.
-- **Live Transparency Preview**: Displays transparent images over a studio checkerboard canvas, and previews the white matte backdrop automatically when converting a transparent image to `JPG` or `JPEG`.
-- **EXIF Orientation Handling**: Automatically applies EXIF rotation and flip metadata so portrait camera photos are encoded upright.
-- **Original Dimensions Preserved**: Maintains source pixel width and height by default, with memory-safe guards to prevent out-of-memory crashes on very large files.
-- **Quality Control**: Fine-tune output quality from `0` to `100` with quick presets (`60%`, `80%`, `90%`, `100%`) for lossy formats (`JPG`, `JPEG`, `WEBP`).
-- **Custom Output Filenames**: Edit the destination filename with automatic sanitization and extension protection.
-- **No Forced App Storage**: Conversions run in temporary cache so no unnecessary folders are created; transfer converted photos to your device **Gallery** with one tap whenever you choose.
-- **Instant Open & Share**: View converted images in any installed gallery/viewer app or share them immediately after conversion.
-- **Native Android Navigation**: Built with Jetpack Navigation Compose with adaptive bottom navigation (phones) and navigation rail (tablets/landscape), plus full back-button support between Converter and Settings.
-- **Material 3 Light & Dark Themes**: Supports System, Light, and Dark appearance modes with an adaptive layout for phones, foldables, and tablets.
-- **Settings & About**: Dedicated Settings screen for theme appearance and an About & Developer section.
-- **Clean & Self-Contained**: Works completely offline with no accounts, analytics, advertisements, or external servers.
+| **GIF / HEIF / AVIF / SVG** | Yes | — | Preserved when decoding | — | Supported as source inputs for conversion and rendering |
 
 ## Technical Architecture
 
 - **Language**: Kotlin
 - **UI**: Jetpack Compose with Material Design 3
-- **Architecture**: MVVM (`ViewModel` + `StateFlow`) with separation between UI, storage repository, and image conversion engine
-- **Image Engine**:
-  - `ImageFormatDetector` for binary header signature inspection
-  - `ImageConverter` using Android `BitmapFactory`, `ImageDecoder` (API 28+ fallback), `ExifInterface`, and `Bitmap.compress`
-  - `BmpCodec` pure-Kotlin encoder producing spec-compliant 24-bit BGR (`BITMAPINFOHEADER`) and 32-bit BGRA (`BITMAPV4HEADER`) Windows Bitmap files
-- **Navigation**: Jetpack Navigation Compose (`NavHost` + adaptive `NavigationBar` / `NavigationRail`)
-- **Gallery Export**: On-demand transfer via `MediaStore` on Android 10+ (API 29+) and `Environment.DIRECTORY_PICTURES` with `MediaScannerConnection` + `FileProvider` on Android 8.0–9 (API 26–28)
-- **Build System**: Gradle Kotlin DSL with Version Catalog (`gradle/libs.versions.toml`)
+- **Architecture**: MVVM + modular offline processing engines (`converter/`, `tools/image/`, `tools/pdf/`, `tools/scanner/`, `tools/utilities/`)
+- **Core Libraries**:
+  - Android `BitmapFactory`, `ImageDecoder`, `Canvas`, `Matrix`, and `PdfRenderer`
+  - `androidx.exifinterface` for EXIF metadata inspection and editing
+  - `PDFBox-Android` for offline PDF creation, merging, splitting, editing, page numbering, and encryption
+  - On-device ML Kit Text Recognition (`com.google.mlkit:text-recognition`) for offline OCR
+  - `AndroidSVG` for native vector rendering and raster export
+  - Jetpack Navigation Compose (`NavHost`, adaptive `NavigationBar` / `NavigationRail`)
+- **Export & Saving**: Preview before export, custom filenames, one-tap **Save to Gallery** (`MediaStore` on Android 10+), **Save File** to any user-chosen folder via Storage Access Framework (`CreateDocument`), **Open**, and **Share** (`FileProvider`). Original user files are never overwritten.
 
 ## Requirements
 
@@ -72,23 +98,14 @@ ImageConv performs real pixel decoding and format re-encoding rather than renami
 
 ## Download & Install APK (GitHub Actions)
 
-You can download a ready-to-install debug APK directly from this repository's GitHub Actions builds:
-
-1. Open the repository on GitHub and go to the **Actions** tab.
+1. Open this repository on GitHub and go to the **Actions** tab.
 2. Select the latest completed **Build Android Debug APK** workflow run.
-3. Scroll down to the **Artifacts** section and click **ImageConv-debug-apk** to download the ZIP archive.
-4. Extract the ZIP archive to obtain `app-debug.apk`.
-5. Transfer `app-debug.apk` to your Android device (Android 8.0 or newer).
-6. Tap the APK file on your device to install it. If prompted, allow installing unknown apps from your browser or file manager in Android settings.
+3. Under **Artifacts**, download **ImageConv-debug-apk** and extract `app-debug.apk`.
+4. Transfer `app-debug.apk` to your Android device (Android 8.0+) and install it.
 
 ## Building with GitHub Actions
 
-This repository includes a pre-configured workflow at `.github/workflows/android.yml` that runs on `ubuntu-latest`:
-
-- **Automatic Builds**: Triggered on every push to the `main` branch.
-- **Manual Builds**: Go to **Actions** → **Build Android Debug APK** → click **Run workflow**.
-
-The workflow automatically sets up JDK 21, configures the Android SDK, caches Gradle dependencies, ensures a debug signing keystore is present, runs `./gradlew assembleDebug`, and publishes `app/build/outputs/apk/debug/app-debug.apk` as a downloadable artifact. No repository secrets or API keys are required.
+The included workflow at `.github/workflows/android.yml` builds automatically on every push to `main` (and supports manual triggers via **Actions → Build Android Debug APK → Run workflow**). It installs JDK 21, configures the Android SDK, generates a debug keystore if absent, compiles `./gradlew assembleDebug`, and uploads `app/build/outputs/apk/debug/app-debug.apk` as a downloadable artifact. No secrets or API keys are required.
 
 ## Building Locally with Gradle
 
@@ -99,9 +116,9 @@ The workflow automatically sets up JDK 21, configures the Android SDK, caches Gr
    cd <repository-folder>
    ```
 
-2. Ensure you have JDK 21 installed and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) pointing to your Android SDK directory.
+2. Ensure JDK 21 is installed and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) points to your Android SDK directory.
 
-3. Ensure a debug keystore exists in the project root (only needed once if `debug.keystore` is not already present):
+3. Generate a debug keystore in the project root if `debug.keystore` does not already exist:
 
    ```bash
    keytool -genkeypair -v \
@@ -122,18 +139,14 @@ The workflow automatically sets up JDK 21, configures the Android SDK, caches Gr
      chmod +x ./gradlew
      ./gradlew assembleDebug
      ```
-   - **Windows (Command Prompt / PowerShell)**:
+   - **Windows**:
      ```bat
      gradlew.bat assembleDebug
      ```
 
-5. The compiled APK will be generated at:
+5. Find the APK at `app/build/outputs/apk/debug/app-debug.apk`.
 
-   ```text
-   app/build/outputs/apk/debug/app-debug.apk
-   ```
-
-6. To run local JVM unit tests:
+6. Run unit tests locally:
 
    ```bash
    ./gradlew :app:testDebugUnitTest
@@ -143,82 +156,52 @@ The workflow automatically sets up JDK 21, configures the Android SDK, caches Gr
 
 ```text
 .
-├── .github/
-│   └── workflows/
-│       └── android.yml
+├── .github/workflows/android.yml
 ├── app/
 │   ├── build.gradle.kts
-│   ├── proguard-rules.pro
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── java/com/example/
 │       │   │   ├── MainActivity.kt
-│       │   │   ├── converter/
-│       │   │   │   ├── BmpCodec.kt
-│       │   │   │   ├── ImageConverter.kt
-│       │   │   │   └── ImageFormatDetector.kt
-│       │   │   ├── data/
-│       │   │   │   ├── ImageFormat.kt
-│       │   │   │   ├── ImageModels.kt
-│       │   │   │   └── ImageStorageRepository.kt
+│       │   │   ├── converter/           # Format detector, BMP codec, v1.0 image converter
+│       │   │   ├── data/                # Format models, Gallery repository, ToolkitExportHelper
+│       │   │   ├── tools/
+│       │   │   │   ├── image/           # Compressor, Resizer, Editor, EXIF engine
+│       │   │   │   ├── pdf/             # 13-feature PDFBox + PdfRenderer engine
+│       │   │   │   ├── scanner/         # Edge detection, perspective warp & shadow removal
+│       │   │   │   └── utilities/       # OCR, Base64, Color Picker, Contact Sheet, SVG engine
 │       │   │   ├── ui/
+│       │   │   │   ├── ToolsHubScreen.kt
 │       │   │   │   ├── PixelConvertScreen.kt
 │       │   │   │   ├── SettingsScreen.kt
-│       │   │   │   ├── components/
-│       │   │   │   │   ├── ConversionControls.kt
-│       │   │   │   │   ├── ResultAndEmptyCards.kt
-│       │   │   │   │   └── StudioPreviewCard.kt
-│       │   │   │   └── theme/
-│       │   │   │       ├── Color.kt
-│       │   │   │       ├── Theme.kt
-│       │   │   │       └── Type.kt
+│       │   │   │   ├── components/      # Shared export cards & studio UI components
+│       │   │   │   ├── theme/           # Material 3 Light/Dark theme & bundled typography
+│       │   │   │   └── tools/           # All Image, PDF, Scanner, and Utility screens
 │       │   │   └── viewmodel/
-│       │   │       └── PixelConvertViewModel.kt
 │       │   └── res/
-│       │       ├── drawable/
-│       │       ├── font/
-│       │       ├── mipmap-*/
-│       │       ├── values/
-│       │       └── xml/
-│       └── test/
-│           └── java/com/example/
+│       └── test/java/com/example/
 ├── gradle/
 │   ├── libs.versions.toml
 │   └── wrapper/
-│       ├── gradle-wrapper.jar
-│       └── gradle-wrapper.properties
-├── build.gradle.kts
-├── gradle.properties
 ├── gradlew
 ├── gradlew.bat
-├── settings.gradle.kts
-├── .gitignore
 └── README.md
 ```
 
 ## Permissions & Privacy
 
-ImageConv is designed to operate completely offline with minimal permissions:
-
-- **100% On-Device Processing**: All image decoding, format conversion, and encoding happen locally on your Android device. ImageConv does not request `INTERNET` permission and never uploads or transmits your images anywhere.
-- **No Broad Media Read Permissions**: Image selection relies exclusively on the zero-permission Android Photo Picker (`PickVisualMedia`) and system file picker (`OpenDocument`). The app only accesses the specific file you explicitly choose.
-- **Gallery Transfer**:
-  - **Android 10+ (API 29+)**: Uses `MediaStore` to transfer photos to your Gallery when you tap **Save to Gallery**, with **no runtime storage permissions required**.
-  - **Android 8.0–9 (API 26–28)**: Requests `WRITE_EXTERNAL_STORAGE` (scoped strictly via `android:maxSdkVersion="28"`) only when you explicitly choose to transfer a photo to your Gallery.
+- **100% On-Device Processing**: All image, PDF, scanner, and OCR operations run locally on your device. ImageConv does not request `INTERNET` permission and never uploads your files.
+- **No Broad Media Storage Permissions**: Media and document picking relies on the zero-permission Android Photo Picker (`PickVisualMedia`) and Storage Access Framework (`OpenDocument` / `CreateDocument`).
+- **Camera Permission (Runtime, Optional)**: Requested only when you tap **Camera Scan** inside the Document Scanner. You can also import existing photos without granting camera access.
+- **Gallery Export**: Uses `MediaStore` with zero runtime permissions on Android 10+ (API 29+), and scoped `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`) only when saving to Gallery on Android 8.0–9.
 
 ## Troubleshooting
 
-- **Permission denied when running `./gradlew` on Linux/macOS**:
-  Run `chmod +x ./gradlew` before executing Gradle commands.
-- **Missing `debug.keystore` error during local build**:
-  `debug.keystore` is excluded in `.gitignore`. Generate a standard debug keystore in the project root using the `keytool` command shown in [Building Locally with Gradle](#building-locally-with-gradle). The GitHub Actions workflow generates this automatically.
-- **Java version mismatch**:
-  Ensure `JAVA_HOME` points to JDK 21 (or JDK 17+). Verify with `java -version`.
-- **Android SDK license not accepted**:
-  Run `sdkmanager --licenses` locally to accept required Android SDK licenses.
-- **Stale Gradle cache issues**:
-  Re-run with `./gradlew assembleDebug --rerun-tasks` or clear the local `.gradle` cache directory.
+- **Permission denied running `./gradlew` on Linux/macOS**: Run `chmod +x ./gradlew`.
+- **Missing `debug.keystore` locally**: Run the `keytool` command listed in [Building Locally with Gradle](#building-locally-with-gradle).
+- **Java version mismatch**: Ensure `JAVA_HOME` points to JDK 21.
+- **SDK licenses**: Run `sdkmanager --licenses` locally if prompted.
 
 ## Developer
 

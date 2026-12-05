@@ -1,0 +1,954 @@
+package com.example.tools.pdf
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.example.converter.ImageConverter
+import com.example.data.ExportableFile
+import com.example.data.ImageStorageRepository
+import com.example.data.OutputFormat
+import com.example.data.ToolkitExportHelper
+import com.example.tools.image.ImageToolkitEngine
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
+import com.tom_roush.pdfbox.util.Matrix
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+enum class PdfPageSizeOption(val label: String) {
+    FIT_IMAGE("Fit Image"),
+    A4("A4"),
+    LETTER("Letter")
+}
+
+enum class PageNumberPosition(val label: String) {
+    BOTTOM_CENTER("Bottom Center"),
+    BOTTOM_RIGHT("Bottom Right"),
+    BOTTOM_LEFT("Bottom Left"),
+    TOP_CENTER("Top Center"),
+    TOP_RIGHT("Top Right")
+}
+
+enum class PageNumberFormat(val label: String) {
+    NUMBER_ONLY("1"),
+    NUMBER_OF_TOTAL("1 / N"),
+    PAGE_X_OF_Y("Page 1 of N")
+}
+
+data class PdfMetadataInfo(
+    val fileName: String,
+    val fileSizeBytes: Long,
+    val pageCount: Int,
+    val pdfVersion: String,
+    val isEncrypted: Boolean,
+    val title: String,
+    val author: String,
+    val subject: String,
+    val keywords: String,
+    val creator: String,
+    val producer: String,
+    val creationDate: String,
+    val modificationDate: String
+)
+
+data class PdfEditOverlaySpec(
+    val pageIndex: Int = 0,
+    val textContent: String = "",
+    val textNormX: Float = 0.15f,
+    val textNormY: Float = 0.25f,
+    val textSizePt: Float = 18f,
+    val textColorRgb: Triple<Int, Int, Int> = Triple(20, 40, 140),
+    val addHighlight: Boolean = false,
+    val highlightNormX: Float = 0.12f,
+    val highlightNormY: Float = 0.35f,
+    val highlightNormW: Float = 0.55f,
+    val highlightNormH: Float = 0.05f,
+    val signatureBitmap: Bitmap? = null,
+    val sigNormX: Float = 0.55f,
+    val sigNormY: Float = 0.78f,
+    val sigNormWidth: Float = 0.32f,
+    val watermarkText: String = "",
+    val watermarkAllPages: Boolean = true
+)
+
+/**
+ * Production PDF engine powered by PDFBox-Android and Android's native PdfRenderer.
+ * Supports all 13 PDF operations reliably offline without modifying original files.
+ */
+object PdfToolkitEngine {
+
+    @Volatile
+    private var initialized = false
+
+    fun ensureInit(context: Context) {
+        if (!initialized) {
+            synchronized(this) {
+                if (!initialized) {
+                    PDFBoxResourceLoader.init(context.applicationContext)
+                    initialized = true
+                }
+            }
+        }
+    }
+
+    fun getPageCount(file: File): Int {
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+        }
+    }
+
+    /**
+     * Renders a single PDF page (0-based index) to an opaque white-backed ARGB_8888 Bitmap.
+     */
+    @Throws(IOException::class)
+    fun renderPageBitmap(file: File, pageIndex: Int, targetWidthPx: Int = 900): Bitmap {
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                if (pageIndex !in 0 until renderer.pageCount) {
+                    throw IOException("Page ${pageIndex + 1} is out of range.")
+                }
+                renderer.openPage(pageIndex).use { page ->
+                    val scale = targetWidthPx.toFloat() / page.width.coerceAtLeast(1).toFloat()
+                    val w = (page.width * scale).roundToInt().coerceIn(64, 3600)
+                    val h = (page.height * scale).roundToInt().coerceIn(64, 4800)
+                    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bitmap
+                }
+            }
+        }
+    }
+
+    // 1. IMAGE TO PDF
+    @Throws(IOException::class)
+    fun imagesToPdf(
+        context: Context,
+        imageUris: List<Uri>,
+        pageSizeOption: PdfPageSizeOption,
+        marginPt: Float,
+        customName: String,
+        onProgress: (Float) -> Unit = {}
+    ): ExportableFile {
+        ensureInit(context)
+        require(imageUris.isNotEmpty()) { "Select at least one image." }
+        var totalSourceBytes = 0L
+
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "ImageConv_Document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument().use { document ->
+            imageUris.forEachIndexed { idx, uri ->
+                val (rawBitmap, srcSize) = ImageToolkitEngine.decodeFullBitmap(context, uri)
+                totalSourceBytes += srcSize
+                val bitmap = ImageConverter.flattenTransparencyToWhite(rawBitmap)
+                if (bitmap !== rawBitmap && !rawBitmap.isRecycled) rawBitmap.recycle()
+
+                try {
+                    val pageRect = when (pageSizeOption) {
+                        PdfPageSizeOption.FIT_IMAGE -> PDRectangle(bitmap.width.toFloat(), bitmap.height.toFloat())
+                        PdfPageSizeOption.A4 -> PDRectangle.A4
+                        PdfPageSizeOption.LETTER -> PDRectangle.LETTER
+                    }
+                    val page = PDPage(pageRect)
+                    document.addPage(page)
+
+                    val pdImage = JPEGFactory.createFromImage(document, bitmap, 0.90f)
+                    val effectiveMargin = if (pageSizeOption == PdfPageSizeOption.FIT_IMAGE) 0f else marginPt
+                    val availW = (pageRect.width - 2f * effectiveMargin).coerceAtLeast(10f)
+                    val availH = (pageRect.height - 2f * effectiveMargin).coerceAtLeast(10f)
+                    val scale = min(availW / bitmap.width.toFloat(), availH / bitmap.height.toFloat())
+                    val drawW = bitmap.width * scale
+                    val drawH = bitmap.height * scale
+                    val drawX = (pageRect.width - drawW) / 2f
+                    val drawY = (pageRect.height - drawH) / 2f
+
+                    PDPageContentStream(document, page).use { cs ->
+                        cs.drawImage(pdImage, drawX, drawY, drawW, drawH)
+                    }
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+                onProgress((idx + 1f) / imageUris.size.toFloat())
+            }
+            document.save(outFile)
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = totalSourceBytes
+        )
+    }
+
+    /**
+     * Convenience overload for Document Scanner: exports already-processed Bitmaps directly into a crisp multi-page PDF.
+     */
+    @Throws(IOException::class)
+    fun bitmapsToPdf(
+        context: Context,
+        bitmaps: List<Bitmap>,
+        customName: String,
+        onProgress: (Float) -> Unit = {}
+    ): ExportableFile {
+        ensureInit(context)
+        require(bitmaps.isNotEmpty()) { "No scanned pages to export." }
+
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "ImageConv_Scan" },
+            extension = "pdf",
+            cleanSubfolder = "scanner_pdf"
+        )
+
+        PDDocument().use { document ->
+            bitmaps.forEachIndexed { idx, raw ->
+                val bmp = ImageConverter.flattenTransparencyToWhite(raw)
+                try {
+                    val pageRect = PDRectangle.A4
+                    val page = PDPage(pageRect)
+                    document.addPage(page)
+                    val pdImage = JPEGFactory.createFromImage(document, bmp, 0.90f)
+                    val margin = 16f
+                    val availW = pageRect.width - 2f * margin
+                    val availH = pageRect.height - 2f * margin
+                    val scale = min(availW / bmp.width.toFloat(), availH / bmp.height.toFloat())
+                    val drawW = bmp.width * scale
+                    val drawH = bmp.height * scale
+                    val drawX = (pageRect.width - drawW) / 2f
+                    val drawY = (pageRect.height - drawH) / 2f
+                    PDPageContentStream(document, page).use { cs ->
+                        cs.drawImage(pdImage, drawX, drawY, drawW, drawH)
+                    }
+                } finally {
+                    if (bmp !== raw && !bmp.isRecycled) bmp.recycle()
+                }
+                onProgress((idx + 1f) / bitmaps.size.toFloat())
+            }
+            document.save(outFile)
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length()
+        )
+    }
+
+    // 2. PDF TO IMAGE
+    @Throws(IOException::class)
+    fun pdfToImages(
+        context: Context,
+        pdfFile: File,
+        pageIndices: List<Int>,
+        outputFormat: OutputFormat,
+        renderWidthPx: Int,
+        baseName: String,
+        onProgress: (Float) -> Unit = {}
+    ): List<ExportableFile> {
+        ToolkitExportHelper.clearExportsSubfolder(context, "pdf_to_img")
+        val results = mutableListOf<ExportableFile>()
+
+        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val validIndices = pageIndices.filter { it in 0 until renderer.pageCount }
+                if (validIndices.isEmpty()) throw IOException("No valid pages selected.")
+
+                validIndices.forEachIndexed { pos, pageIdx ->
+                    renderer.openPage(pageIdx).use { page ->
+                        val scale = renderWidthPx.toFloat() / page.width.coerceAtLeast(1).toFloat()
+                        val w = (page.width * scale).roundToInt().coerceIn(100, 3200)
+                        val h = (page.height * scale).roundToInt().coerceIn(100, 4200)
+                        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        bitmap.eraseColor(Color.WHITE)
+                        try {
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                            val outFile = ToolkitExportHelper.createTempExportFile(
+                                context = context,
+                                baseName = "${baseName}_page_${pageIdx + 1}",
+                                extension = outputFormat.extension,
+                                cleanSubfolder = "pdf_to_img"
+                            )
+                            FileOutputStream(outFile).use { out ->
+                                ImageConverter.encodeBitmap(bitmap, outputFormat, 92, false, out)
+                            }
+                            results.add(
+                                ExportableFile(
+                                    file = outFile,
+                                    fileName = outFile.name,
+                                    mimeType = outputFormat.mimeType,
+                                    isImage = true,
+                                    outputFormat = outputFormat,
+                                    width = w,
+                                    height = h,
+                                    sizeBytes = outFile.length()
+                                )
+                            )
+                        } finally {
+                            if (!bitmap.isRecycled) bitmap.recycle()
+                        }
+                    }
+                    onProgress((pos + 1f) / validIndices.size.toFloat())
+                }
+            }
+        }
+        return results
+    }
+
+    // 3. PDF COMPRESSOR
+    @Throws(IOException::class)
+    fun compressPdf(
+        context: Context,
+        pdfFile: File,
+        jpegQuality: Float,
+        targetWidthPx: Int,
+        customName: String,
+        onProgress: (Float) -> Unit = {}
+    ): ExportableFile {
+        ensureInit(context)
+        val origSize = pdfFile.length()
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "compressed_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val count = renderer.pageCount
+                PDDocument().use { outDoc ->
+                    for (i in 0 until count) {
+                        renderer.openPage(i).use { page ->
+                            val pageW = page.width.toFloat()
+                            val pageH = page.height.toFloat()
+                            val scale = targetWidthPx.toFloat() / pageW.coerceAtLeast(1f)
+                            val bmpW = (pageW * scale).roundToInt().coerceIn(200, 2400)
+                            val bmpH = (pageH * scale).roundToInt().coerceIn(200, 3200)
+                            val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(Color.WHITE)
+                            try {
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                val pdPage = PDPage(PDRectangle(pageW, pageH))
+                                outDoc.addPage(pdPage)
+                                val pdImg = JPEGFactory.createFromImage(outDoc, bmp, jpegQuality.coerceIn(0.25f, 0.92f))
+                                PDPageContentStream(outDoc, pdPage).use { cs ->
+                                    cs.drawImage(pdImg, 0f, 0f, pageW, pageH)
+                                }
+                            } finally {
+                                if (!bmp.isRecycled) bmp.recycle()
+                            }
+                        }
+                        onProgress((i + 1f) / count.coerceAtLeast(1).toFloat())
+                    }
+                    outDoc.save(outFile)
+                }
+            }
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = origSize
+        )
+    }
+
+    // 4. MERGE PDF
+    @Throws(IOException::class)
+    fun mergePdfs(
+        context: Context,
+        pdfFiles: List<File>,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        require(pdfFiles.size >= 2) { "Select at least two PDF files to merge." }
+
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "merged_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+        val totalSrc = pdfFiles.sumOf { it.length() }
+
+        val merger = PDFMergerUtility()
+        merger.destinationFileName = outFile.absolutePath
+        pdfFiles.forEach { merger.addSource(it) }
+        merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = totalSrc
+        )
+    }
+
+    // 5. SPLIT PDF (Extract range OR split each page into separate PDFs)
+    @Throws(IOException::class)
+    fun splitPdf(
+        context: Context,
+        pdfFile: File,
+        rangeExpression: String,
+        splitEachPageSeparately: Boolean,
+        baseName: String
+    ): List<ExportableFile> {
+        ensureInit(context)
+        ToolkitExportHelper.clearExportsSubfolder(context, "pdf_split")
+        val outputs = mutableListOf<ExportableFile>()
+
+        PDDocument.load(pdfFile).use { srcDoc ->
+            val total = srcDoc.numberOfPages
+            val indices = if (rangeExpression.isBlank()) {
+                (0 until total).toList()
+            } else {
+                parsePageRange(rangeExpression, total)
+            }
+            if (indices.isEmpty()) throw IOException("No valid page numbers found for 1–$total.")
+
+            if (splitEachPageSeparately) {
+                indices.forEach { pageIdx ->
+                    val outFile = ToolkitExportHelper.createTempExportFile(
+                        context = context,
+                        baseName = "${baseName}_page_${pageIdx + 1}",
+                        extension = "pdf",
+                        cleanSubfolder = "pdf_split"
+                    )
+                    PDDocument().use { singleDoc ->
+                        singleDoc.importPage(srcDoc.getPage(pageIdx))
+                        singleDoc.save(outFile)
+                    }
+                    outputs.add(
+                        ExportableFile(
+                            file = outFile,
+                            fileName = outFile.name,
+                            mimeType = "application/pdf",
+                            isImage = false,
+                            sizeBytes = outFile.length()
+                        )
+                    )
+                }
+            } else {
+                val outFile = ToolkitExportHelper.createTempExportFile(
+                    context = context,
+                    baseName = "${baseName}_split",
+                    extension = "pdf",
+                    cleanSubfolder = "pdf_split"
+                )
+                PDDocument().use { extractedDoc ->
+                    indices.forEach { pageIdx ->
+                        extractedDoc.importPage(srcDoc.getPage(pageIdx))
+                    }
+                    extractedDoc.save(outFile)
+                }
+                outputs.add(
+                    ExportableFile(
+                        file = outFile,
+                        fileName = outFile.name,
+                        mimeType = "application/pdf",
+                        isImage = false,
+                        sizeBytes = outFile.length(),
+                        originalSizeBytes = pdfFile.length()
+                    )
+                )
+            }
+        }
+        return outputs
+    }
+
+    // 6. ADD PAGES TO PDF (Insert images or pages from another PDF at chosen position)
+    @Throws(IOException::class)
+    fun addPagesToPdf(
+        context: Context,
+        basePdf: File,
+        additionalPdf: File?,
+        additionalImages: List<Uri>,
+        insertAtOneBased: Int,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "updated_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(basePdf).use { baseDoc ->
+            val extraDoc = additionalPdf?.let { PDDocument.load(it) }
+            try {
+                val insertIndex = (insertAtOneBased - 1).coerceIn(0, baseDoc.numberOfPages)
+                val newPages = mutableListOf<PDPage>()
+
+                if (extraDoc != null) {
+                    for (i in 0 until extraDoc.numberOfPages) {
+                        newPages.add(baseDoc.importPage(extraDoc.getPage(i)))
+                    }
+                }
+
+                additionalImages.forEach { uri ->
+                    val (raw, _) = ImageToolkitEngine.decodeFullBitmap(context, uri)
+                    val bmp = ImageConverter.flattenTransparencyToWhite(raw)
+                    if (bmp !== raw && !raw.isRecycled) raw.recycle()
+                    try {
+                        val pageRect = PDRectangle.A4
+                        val page = PDPage(pageRect)
+                        val pdImg = JPEGFactory.createFromImage(baseDoc, bmp, 0.90f)
+                        val margin = 24f
+                        val scale = min(
+                            (pageRect.width - 2f * margin) / bmp.width.toFloat(),
+                            (pageRect.height - 2f * margin) / bmp.height.toFloat()
+                        )
+                        val dw = bmp.width * scale
+                        val dh = bmp.height * scale
+                        PDPageContentStream(baseDoc, page).use { cs ->
+                            cs.drawImage(pdImg, (pageRect.width - dw) / 2f, (pageRect.height - dh) / 2f, dw, dh)
+                        }
+                        newPages.add(page)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                }
+
+                // Rebuild ordered document cleanly so page tree order matches exact insertion index
+                PDDocument().use { finalDoc ->
+                    val originalCount = baseDoc.numberOfPages - (extraDoc?.numberOfPages ?: 0)
+                    val safeIdx = insertIndex.coerceIn(0, originalCount.coerceAtLeast(0))
+                    for (i in 0 until safeIdx) {
+                        finalDoc.importPage(baseDoc.getPage(i))
+                    }
+                    newPages.forEach { p -> finalDoc.addPage(p) }
+                    for (i in safeIdx until originalCount) {
+                        finalDoc.importPage(baseDoc.getPage(i))
+                    }
+                    finalDoc.save(outFile)
+                }
+            } finally {
+                runCatching { extraDoc?.close() }
+            }
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = basePdf.length()
+        )
+    }
+
+    // 7. REMOVE PAGES
+    @Throws(IOException::class)
+    fun removePages(
+        context: Context,
+        pdfFile: File,
+        pagesToRemoveZeroBased: Set<Int>,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "trimmed_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(pdfFile).use { src ->
+            val keep = (0 until src.numberOfPages).filter { it !in pagesToRemoveZeroBased }
+            if (keep.isEmpty()) throw IOException("Cannot remove every page from the PDF.")
+            PDDocument().use { dst ->
+                keep.forEach { idx -> dst.importPage(src.getPage(idx)) }
+                dst.save(outFile)
+            }
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = pdfFile.length()
+        )
+    }
+
+    // 8. REORDER PAGES
+    @Throws(IOException::class)
+    fun reorderPages(
+        context: Context,
+        pdfFile: File,
+        newZeroBasedOrder: List<Int>,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "reordered_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(pdfFile).use { src ->
+            PDDocument().use { dst ->
+                newZeroBasedOrder.filter { it in 0 until src.numberOfPages }.forEach { idx ->
+                    dst.importPage(src.getPage(idx))
+                }
+                dst.save(outFile)
+            }
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = pdfFile.length()
+        )
+    }
+
+    // 9. ROTATE PDF PAGES
+    @Throws(IOException::class)
+    fun rotatePdfPages(
+        context: Context,
+        pdfFile: File,
+        targetPagesZeroBased: Set<Int>,
+        rotationDegrees: Int,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "rotated_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(pdfFile).use { doc ->
+            for (i in 0 until doc.numberOfPages) {
+                if (targetPagesZeroBased.isEmpty() || i in targetPagesZeroBased) {
+                    val page = doc.getPage(i)
+                    page.rotation = (page.rotation + rotationDegrees) % 360
+                }
+            }
+            doc.save(outFile)
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = pdfFile.length()
+        )
+    }
+
+    // 10. PDF EDITOR (Text, Highlight Annotation, Signature Stamp, Watermark)
+    @Throws(IOException::class)
+    fun applyPdfEdits(
+        context: Context,
+        pdfFile: File,
+        spec: PdfEditOverlaySpec,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "edited_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(pdfFile).use { doc ->
+            val targetIdx = spec.pageIndex.coerceIn(0, (doc.numberOfPages - 1).coerceAtLeast(0))
+            val targetPage = doc.getPage(targetIdx)
+            val mediaBox = targetPage.mediaBox
+            val pageW = mediaBox.width
+            val pageH = mediaBox.height
+
+            // Draw page-specific highlight, text, and signature
+            PDPageContentStream(doc, targetPage, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                if (spec.addHighlight) {
+                    val gs = PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = 0.35f }
+                    cs.saveGraphicsState()
+                    cs.setGraphicsStateParameters(gs)
+                    cs.setNonStrokingColor(255, 224, 64)
+                    val hx = spec.highlightNormX * pageW
+                    val hw = spec.highlightNormW * pageW
+                    val hh = spec.highlightNormH * pageH
+                    val hy = pageH - (spec.highlightNormY * pageH) - hh
+                    cs.addRect(hx, hy, hw, hh)
+                    cs.fill()
+                    cs.restoreGraphicsState()
+                }
+
+                if (spec.textContent.isNotBlank()) {
+                    val cleanText = sanitizePdfAscii(spec.textContent)
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA_BOLD, spec.textSizePt.coerceIn(8f, 64f))
+                    cs.setNonStrokingColor(
+                        spec.textColorRgb.first.coerceIn(0, 255),
+                        spec.textColorRgb.second.coerceIn(0, 255),
+                        spec.textColorRgb.third.coerceIn(0, 255)
+                    )
+                    val tx = (spec.textNormX * pageW).coerceIn(12f, pageW - 24f)
+                    val ty = (pageH - (spec.textNormY * pageH)).coerceIn(18f, pageH - 18f)
+                    cs.newLineAtOffset(tx, ty)
+                    cs.showText(cleanText)
+                    cs.endText()
+                }
+
+                val sigBmp = spec.signatureBitmap
+                if (sigBmp != null && !sigBmp.isRecycled) {
+                    val pdSig = LosslessFactory.createFromImage(doc, sigBmp)
+                    val drawW = (spec.sigNormWidth * pageW).coerceIn(48f, pageW * 0.7f)
+                    val drawH = drawW * (sigBmp.height.toFloat() / sigBmp.width.coerceAtLeast(1).toFloat())
+                    val sx = (spec.sigNormX * pageW).coerceIn(8f, (pageW - drawW - 8f).coerceAtLeast(8f))
+                    val sy = (pageH - (spec.sigNormY * pageH) - drawH).coerceIn(8f, (pageH - drawH - 8f).coerceAtLeast(8f))
+                    cs.drawImage(pdSig, sx, sy, drawW, drawH)
+                }
+            }
+
+            // Optional Watermark on current page or all pages
+            if (spec.watermarkText.isNotBlank()) {
+                val wm = sanitizePdfAscii(spec.watermarkText)
+                val pagesToMark = if (spec.watermarkAllPages) (0 until doc.numberOfPages) else (targetIdx..targetIdx)
+                pagesToMark.forEach { idx ->
+                    val pg = doc.getPage(idx)
+                    val box = pg.mediaBox
+                    PDPageContentStream(doc, pg, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                        val gs = PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = 0.20f }
+                        cs.saveGraphicsState()
+                        cs.setGraphicsStateParameters(gs)
+                        cs.setNonStrokingColor(110, 110, 125)
+                        cs.beginText()
+                        val fontSize = (min(box.width, box.height) * 0.085f).coerceIn(22f, 56f)
+                        cs.setFont(PDType1Font.HELVETICA_BOLD, fontSize)
+                        val textWidth = PDType1Font.HELVETICA_BOLD.getStringWidth(wm) / 1000f * fontSize
+                        val centerX = box.width / 2f
+                        val centerY = box.height / 2f
+                        val rad = Math.toRadians(42.0)
+                        val offsetX = centerX - (textWidth / 2f) * kotlin.math.cos(rad).toFloat()
+                        val offsetY = centerY - (textWidth / 2f) * kotlin.math.sin(rad).toFloat()
+                        cs.setTextMatrix(Matrix.getRotateInstance(rad, offsetX, offsetY))
+                        cs.showText(wm)
+                        cs.endText()
+                        cs.restoreGraphicsState()
+                    }
+                }
+            }
+
+            doc.save(outFile)
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = pdfFile.length()
+        )
+    }
+
+    // 11. PDF METADATA VIEWER
+    @Throws(IOException::class)
+    fun readPdfMetadata(context: Context, pdfFile: File, displayName: String): PdfMetadataInfo {
+        ensureInit(context)
+        val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        PDDocument.load(pdfFile).use { doc ->
+            val info = doc.documentInformation
+            return PdfMetadataInfo(
+                fileName = displayName,
+                fileSizeBytes = pdfFile.length(),
+                pageCount = doc.numberOfPages,
+                pdfVersion = doc.version.toString(),
+                isEncrypted = doc.isEncrypted,
+                title = info?.title.orEmpty().ifBlank { "—" },
+                author = info?.author.orEmpty().ifBlank { "—" },
+                subject = info?.subject.orEmpty().ifBlank { "—" },
+                keywords = info?.keywords.orEmpty().ifBlank { "—" },
+                creator = info?.creator.orEmpty().ifBlank { "—" },
+                producer = info?.producer.orEmpty().ifBlank { "—" },
+                creationDate = info?.creationDate?.time?.let { df.format(it) } ?: "—",
+                modificationDate = info?.modificationDate?.time?.let { df.format(it) } ?: "—"
+            )
+        }
+    }
+
+    // 12. PAGE NUMBERING
+    @Throws(IOException::class)
+    fun addPageNumbers(
+        context: Context,
+        pdfFile: File,
+        position: PageNumberPosition,
+        format: PageNumberFormat,
+        fontSize: Float,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "numbered_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(pdfFile).use { doc ->
+            val total = doc.numberOfPages
+            val font = PDType1Font.HELVETICA
+            val safeFontSize = fontSize.coerceIn(8f, 24f)
+
+            for (i in 0 until total) {
+                val page = doc.getPage(i)
+                val box = page.mediaBox
+                val label = when (format) {
+                    PageNumberFormat.NUMBER_ONLY -> "${i + 1}"
+                    PageNumberFormat.NUMBER_OF_TOTAL -> "${i + 1} / $total"
+                    PageNumberFormat.PAGE_X_OF_Y -> "Page ${i + 1} of $total"
+                }
+                val textWidth = font.getStringWidth(label) / 1000f * safeFontSize
+                val margin = 28f
+                val x = when (position) {
+                    PageNumberPosition.BOTTOM_LEFT -> margin
+                    PageNumberPosition.BOTTOM_CENTER, PageNumberPosition.TOP_CENTER -> (box.width - textWidth) / 2f
+                    PageNumberPosition.BOTTOM_RIGHT, PageNumberPosition.TOP_RIGHT -> box.width - textWidth - margin
+                }
+                val y = when (position) {
+                    PageNumberPosition.TOP_CENTER, PageNumberPosition.TOP_RIGHT -> box.height - margin
+                    else -> margin
+                }
+
+                PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+                    cs.beginText()
+                    cs.setFont(font, safeFontSize)
+                    cs.setNonStrokingColor(45, 45, 55)
+                    cs.newLineAtOffset(x, y)
+                    cs.showText(label)
+                    cs.endText()
+                }
+            }
+            doc.save(outFile)
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = pdfFile.length()
+        )
+    }
+
+    // 13. PDF PASSWORD PROTECTION
+    @Throws(IOException::class)
+    fun protectPdfWithPassword(
+        context: Context,
+        pdfFile: File,
+        userPassword: String,
+        ownerPassword: String,
+        allowPrinting: Boolean,
+        allowCopying: Boolean,
+        customName: String
+    ): ExportableFile {
+        ensureInit(context)
+        require(userPassword.isNotBlank()) { "Please enter a password." }
+        val outFile = ToolkitExportHelper.createTempExportFile(
+            context = context,
+            baseName = customName.ifBlank { "protected_document" },
+            extension = "pdf",
+            cleanSubfolder = "pdf_out"
+        )
+
+        PDDocument.load(pdfFile).use { doc ->
+            val ap = AccessPermission().apply {
+                setCanPrint(allowPrinting)
+                setCanExtractContent(allowCopying)
+                setCanModify(false)
+            }
+            val effectiveOwner = ownerPassword.ifBlank { userPassword }
+            val policy = StandardProtectionPolicy(effectiveOwner, userPassword, ap).apply {
+                encryptionKeyLength = 128
+            }
+            doc.protect(policy)
+            doc.save(outFile)
+        }
+
+        return ExportableFile(
+            file = outFile,
+            fileName = outFile.name,
+            mimeType = "application/pdf",
+            isImage = false,
+            sizeBytes = outFile.length(),
+            originalSizeBytes = pdfFile.length()
+        )
+    }
+
+    /**
+     * Parses a human-friendly 1-based page range string (e.g., "1-3, 5, 8-10") into 0-based page indices.
+     */
+    fun parsePageRange(expression: String, totalPages: Int): List<Int> {
+        val result = mutableListOf<Int>()
+        val parts = expression.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        for (part in parts) {
+            if ('-' in part) {
+                val bounds = part.split('-').map { it.trim().toIntOrNull() }
+                val start = bounds.getOrNull(0) ?: continue
+                val end = bounds.getOrNull(1) ?: continue
+                val step = if (start <= end) 1 else -1
+                var p = start
+                while (true) {
+                    if (p in 1..totalPages) result.add(p - 1)
+                    if (p == end) break
+                    p += step
+                }
+            } else {
+                val num = part.toIntOrNull() ?: continue
+                if (num in 1..totalPages) result.add(num - 1)
+            }
+        }
+        return result.distinct()
+    }
+
+    private fun sanitizePdfAscii(input: String): String {
+        return input.replace('\n', ' ').map { ch ->
+            if (ch.code in 32..126) ch else ' '
+        }.joinToString("").trim()
+    }
+}

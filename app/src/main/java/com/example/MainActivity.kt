@@ -22,9 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +35,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,21 +50,74 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.ThemeMode
+import com.example.tools.pdf.PdfToolkitEngine
 import com.example.ui.PixelConvertScreen
+import com.example.ui.ROUTE_SETTINGS
+import com.example.ui.ROUTE_TOOLS
+import com.example.ui.ROUTE_TOOL_BASE64
+import com.example.ui.ROUTE_TOOL_COLOR_PICKER
+import com.example.ui.ROUTE_TOOL_COMPARE
+import com.example.ui.ROUTE_TOOL_COMPRESSOR
+import com.example.ui.ROUTE_TOOL_CONTACT_SHEET
+import com.example.ui.ROUTE_TOOL_CONVERTER
+import com.example.ui.ROUTE_TOOL_EDITOR
+import com.example.ui.ROUTE_TOOL_EXIF
+import com.example.ui.ROUTE_TOOL_IMG_TO_PDF
+import com.example.ui.ROUTE_TOOL_OCR
+import com.example.ui.ROUTE_TOOL_PDF_ADD_PAGES
+import com.example.ui.ROUTE_TOOL_PDF_COMPRESS
+import com.example.ui.ROUTE_TOOL_PDF_EDITOR
+import com.example.ui.ROUTE_TOOL_PDF_MERGE
+import com.example.ui.ROUTE_TOOL_PDF_METADATA
+import com.example.ui.ROUTE_TOOL_PDF_PAGE_NUMBERS
+import com.example.ui.ROUTE_TOOL_PDF_PROTECT
+import com.example.ui.ROUTE_TOOL_PDF_REMOVE_PAGES
+import com.example.ui.ROUTE_TOOL_PDF_REORDER
+import com.example.ui.ROUTE_TOOL_PDF_ROTATE
+import com.example.ui.ROUTE_TOOL_PDF_SPLIT
+import com.example.ui.ROUTE_TOOL_PDF_TO_IMG
+import com.example.ui.ROUTE_TOOL_RESIZER
+import com.example.ui.ROUTE_TOOL_SCANNER
+import com.example.ui.ROUTE_TOOL_SVG_VIEWER
 import com.example.ui.SettingsScreen
+import com.example.ui.ToolsHubScreen
 import com.example.ui.theme.PixelConvertTheme
+import com.example.ui.tools.AddPagesPdfScreen
+import com.example.ui.tools.Base64ConverterScreen
+import com.example.ui.tools.ColorPickerScreen
+import com.example.ui.tools.ContactSheetScreen
+import com.example.ui.tools.DocumentScannerScreen
+import com.example.ui.tools.ExifEditorScreen
+import com.example.ui.tools.ImageComparisonScreen
+import com.example.ui.tools.ImageCompressorScreen
+import com.example.ui.tools.ImageEditorScreen
+import com.example.ui.tools.ImageResizerScreen
+import com.example.ui.tools.ImageToPdfScreen
+import com.example.ui.tools.MergePdfScreen
+import com.example.ui.tools.OcrExtractorScreen
+import com.example.ui.tools.PageNumberingPdfScreen
+import com.example.ui.tools.PdfCompressorScreen
+import com.example.ui.tools.PdfEditorScreen
+import com.example.ui.tools.PdfMetadataScreen
+import com.example.ui.tools.PdfToImageScreen
+import com.example.ui.tools.ProtectPdfScreen
+import com.example.ui.tools.RemovePagesPdfScreen
+import com.example.ui.tools.ReorderPagesPdfScreen
+import com.example.ui.tools.RotatePdfScreen
+import com.example.ui.tools.SplitPdfScreen
+import com.example.ui.tools.SvgViewerScreen
 import com.example.viewmodel.PixelConvertViewModel
-
-const val ROUTE_CONVERTER = "converter"
-const val ROUTE_SETTINGS = "settings"
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: PixelConvertViewModel by viewModels()
+    private var openConverterFromShare by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        PdfToolkitEngine.ensureInit(this)
 
         if (savedInstanceState == null) {
             handleIncomingShareIntent(intent)
@@ -70,7 +126,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             PixelConvertTheme(themeMode = uiState.themeMode) {
-                ImageConvApp(viewModel = viewModel)
+                ImageConvApp(
+                    viewModel = viewModel,
+                    openConverterTrigger = openConverterFromShare,
+                    onConverterTriggerHandled = { openConverterFromShare = false }
+                )
             }
         }
     }
@@ -93,18 +153,35 @@ class MainActivity : ComponentActivity() {
         }
         if (sharedUri != null) {
             viewModel.onImageSelected(sharedUri)
+            openConverterFromShare = true
         }
     }
 }
 
 @Composable
-private fun ImageConvApp(viewModel: PixelConvertViewModel) {
+private fun ImageConvApp(
+    viewModel: PixelConvertViewModel,
+    openConverterTrigger: Boolean,
+    onConverterTriggerHandled: () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: ROUTE_CONVERTER
+    val currentRoute = backStackEntry?.destination?.route ?: ROUTE_TOOLS
 
-    val navigateToDestination: (String) -> Unit = { route ->
+    val isTopLevelTab = currentRoute == ROUTE_TOOLS || currentRoute == ROUTE_SETTINGS
+    val isToolsSectionSelected = currentRoute != ROUTE_SETTINGS
+
+    LaunchedEffect(openConverterTrigger) {
+        if (openConverterTrigger) {
+            navController.navigate(ROUTE_TOOL_CONVERTER) {
+                launchSingleTop = true
+            }
+            onConverterTriggerHandled()
+        }
+    }
+
+    val navigateToTopTab: (String) -> Unit = { route ->
         if (route != currentRoute) {
             navController.navigate(route) {
                 popUpTo(navController.graph.findStartDestination().id) {
@@ -131,31 +208,23 @@ private fun ImageConvApp(viewModel: PixelConvertViewModel) {
                 ) {
                     Spacer(modifier = Modifier.weight(1f))
                     NavigationRailItem(
-                        selected = currentRoute == ROUTE_CONVERTER,
-                        onClick = { navigateToDestination(ROUTE_CONVERTER) },
+                        selected = isToolsSectionSelected,
+                        onClick = { navigateToTopTab(ROUTE_TOOLS) },
                         icon = {
                             Icon(
-                                imageVector = if (currentRoute == ROUTE_CONVERTER) {
-                                    Icons.Rounded.AutoFixHigh
-                                } else {
-                                    Icons.Outlined.AutoFixHigh
-                                },
-                                contentDescription = stringResource(R.string.nav_converter)
+                                imageVector = if (isToolsSectionSelected) Icons.Rounded.GridView else Icons.Outlined.GridView,
+                                contentDescription = stringResource(R.string.nav_tools)
                             )
                         },
-                        label = { Text(stringResource(R.string.nav_converter)) },
-                        modifier = Modifier.testTag("nav_rail_converter")
+                        label = { Text(stringResource(R.string.nav_tools)) },
+                        modifier = Modifier.testTag("nav_rail_tools")
                     )
                     NavigationRailItem(
                         selected = currentRoute == ROUTE_SETTINGS,
-                        onClick = { navigateToDestination(ROUTE_SETTINGS) },
+                        onClick = { navigateToTopTab(ROUTE_SETTINGS) },
                         icon = {
                             Icon(
-                                imageVector = if (currentRoute == ROUTE_SETTINGS) {
-                                    Icons.Rounded.Settings
-                                } else {
-                                    Icons.Outlined.Settings
-                                },
+                                imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
                                 contentDescription = stringResource(R.string.nav_settings)
                             )
                         },
@@ -169,7 +238,7 @@ private fun ImageConvApp(viewModel: PixelConvertViewModel) {
                     navController = navController,
                     viewModel = viewModel,
                     themeMode = uiState.themeMode,
-                    onOpenSettings = { navigateToDestination(ROUTE_SETTINGS) },
+                    onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -179,41 +248,35 @@ private fun ImageConvApp(viewModel: PixelConvertViewModel) {
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        NavigationBarItem(
-                            selected = currentRoute == ROUTE_CONVERTER,
-                            onClick = { navigateToDestination(ROUTE_CONVERTER) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentRoute == ROUTE_CONVERTER) {
-                                        Icons.Rounded.AutoFixHigh
-                                    } else {
-                                        Icons.Outlined.AutoFixHigh
-                                    },
-                                    contentDescription = stringResource(R.string.nav_converter)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.nav_converter)) },
-                            modifier = Modifier.testTag("nav_bar_converter")
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == ROUTE_SETTINGS,
-                            onClick = { navigateToDestination(ROUTE_SETTINGS) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentRoute == ROUTE_SETTINGS) {
-                                        Icons.Rounded.Settings
-                                    } else {
-                                        Icons.Outlined.Settings
-                                    },
-                                    contentDescription = stringResource(R.string.nav_settings)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.nav_settings)) },
-                            modifier = Modifier.testTag("nav_bar_settings")
-                        )
+                    if (isTopLevelTab) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            NavigationBarItem(
+                                selected = isToolsSectionSelected,
+                                onClick = { navigateToTopTab(ROUTE_TOOLS) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (isToolsSectionSelected) Icons.Rounded.GridView else Icons.Outlined.GridView,
+                                        contentDescription = stringResource(R.string.nav_tools)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.nav_tools)) },
+                                modifier = Modifier.testTag("nav_bar_tools")
+                            )
+                            NavigationBarItem(
+                                selected = currentRoute == ROUTE_SETTINGS,
+                                onClick = { navigateToTopTab(ROUTE_SETTINGS) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
+                                        contentDescription = stringResource(R.string.nav_settings)
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.nav_settings)) },
+                                modifier = Modifier.testTag("nav_bar_settings")
+                            )
+                        }
                     }
                 }
             ) { innerPadding ->
@@ -221,7 +284,7 @@ private fun ImageConvApp(viewModel: PixelConvertViewModel) {
                     navController = navController,
                     viewModel = viewModel,
                     themeMode = uiState.themeMode,
-                    onOpenSettings = { navigateToDestination(ROUTE_SETTINGS) },
+                    onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -235,51 +298,99 @@ private fun ImageConvApp(viewModel: PixelConvertViewModel) {
 private fun ImageConvNavHost(
     navController: NavHostController,
     viewModel: PixelConvertViewModel,
-    themeMode: com.example.data.ThemeMode,
+    themeMode: ThemeMode,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val goBack: () -> Unit = { navController.navigateUp() }
+
     NavHost(
         navController = navController,
-        startDestination = ROUTE_CONVERTER,
+        startDestination = ROUTE_TOOLS,
         modifier = modifier,
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(240)
-            ) + fadeIn(tween(200))
+                animationSpec = tween(220)
+            ) + fadeIn(tween(180))
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(240)
-            ) + fadeOut(tween(180))
+                animationSpec = tween(220)
+            ) + fadeOut(tween(160))
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(240)
-            ) + fadeIn(tween(200))
+                animationSpec = tween(220)
+            ) + fadeIn(tween(180))
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(240)
-            ) + fadeOut(tween(180))
+                animationSpec = tween(220)
+            ) + fadeOut(tween(160))
         }
     ) {
-        composable(route = ROUTE_CONVERTER) {
-            PixelConvertScreen(
-                viewModel = viewModel,
-                onOpenSettings = onOpenSettings
+        // Main Navigation Tabs (Strictly 2: Tools + Settings)
+        composable(route = ROUTE_TOOLS) {
+            ToolsHubScreen(
+                themeMode = themeMode,
+                onCycleTheme = viewModel::onCycleThemeMode,
+                onOpenTool = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
         composable(route = ROUTE_SETTINGS) {
             SettingsScreen(
                 themeMode = themeMode,
                 onThemeModeSelected = viewModel::onThemeModeSelected,
-                onNavigateBack = { navController.navigateUp() }
+                onNavigateBack = goBack,
+                showBackButton = false
             )
         }
+
+        // Image Tools (5)
+        composable(route = ROUTE_TOOL_CONVERTER) {
+            PixelConvertScreen(
+                viewModel = viewModel,
+                onOpenSettings = onOpenSettings,
+                onNavigateBack = goBack
+            )
+        }
+        composable(route = ROUTE_TOOL_COMPRESSOR) { ImageCompressorScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_RESIZER) { ImageResizerScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_EDITOR) { ImageEditorScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_EXIF) { ExifEditorScreen(onNavigateBack = goBack) }
+
+        // Document Scanner (1)
+        composable(route = ROUTE_TOOL_SCANNER) { DocumentScannerScreen(onNavigateBack = goBack) }
+
+        // PDF Tools (13)
+        composable(route = ROUTE_TOOL_IMG_TO_PDF) { ImageToPdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_TO_IMG) { PdfToImageScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_COMPRESS) { PdfCompressorScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_MERGE) { MergePdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_SPLIT) { SplitPdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_ADD_PAGES) { AddPagesPdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_REMOVE_PAGES) { RemovePagesPdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_REORDER) { ReorderPagesPdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_ROTATE) { RotatePdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_EDITOR) { PdfEditorScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_METADATA) { PdfMetadataScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_PAGE_NUMBERS) { PageNumberingPdfScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_PDF_PROTECT) { ProtectPdfScreen(onNavigateBack = goBack) }
+
+        // More Utilities (6)
+        composable(route = ROUTE_TOOL_OCR) { OcrExtractorScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_BASE64) { Base64ConverterScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_COLOR_PICKER) { ColorPickerScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_COMPARE) { ImageComparisonScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_CONTACT_SHEET) { ContactSheetScreen(onNavigateBack = goBack) }
+        composable(route = ROUTE_TOOL_SVG_VIEWER) { SvgViewerScreen(onNavigateBack = goBack) }
     }
 }

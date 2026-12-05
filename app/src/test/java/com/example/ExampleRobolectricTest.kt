@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.example.converter.BmpCodec
 import com.example.converter.ImageConverter
@@ -13,6 +14,14 @@ import com.example.data.ConversionRequest
 import com.example.data.DetectedImageFormat
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
+import com.example.tools.image.ImageEditParams
+import com.example.tools.image.ImageFilterPreset
+import com.example.tools.image.ImageToolkitEngine
+import com.example.tools.pdf.PdfToolkitEngine
+import com.example.tools.scanner.DocumentScannerEngine
+import com.example.tools.scanner.NormalizedPoint
+import com.example.tools.scanner.ScanFilter
+import com.example.tools.utilities.MoreUtilitiesEngine
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -37,6 +46,8 @@ class ExampleRobolectricTest {
         assertEquals("ImageConv", context.getString(R.string.app_name))
         assertEquals("Image Format Converter", context.getString(R.string.app_subtitle))
         assertEquals("Convert Images. Effortlessly.", context.getString(R.string.app_tagline))
+        assertEquals("Tools", context.getString(R.string.nav_tools))
+        assertEquals("Settings", context.getString(R.string.nav_settings))
         assertEquals("Developed by Ayush Ranjan", context.getString(R.string.developer_credit))
         assertEquals("@ayush9942", context.getString(R.string.developer_telegram_handle))
         assertEquals("@ayush9942", context.getString(R.string.developer_github_handle))
@@ -160,5 +171,101 @@ class ExampleRobolectricTest {
 
         sourceFile.delete()
         converter.clearTemporaryCache()
+    }
+
+    @Test
+    fun `v2 image editor applies crop rotation and filter accurately`() {
+        val source = Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.rgb(200, 80, 40))
+
+        val edited = ImageToolkitEngine.applyEdits(
+            source = source,
+            params = ImageEditParams(
+                rotationDegrees = 90,
+                cropLeft = 0.1f,
+                cropTop = 0.1f,
+                cropRight = 0.9f,
+                cropBottom = 0.9f,
+                filter = ImageFilterPreset.BW
+            )
+        )
+
+        // Cropped 80x64 rotated 90 degrees => 64x80
+        assertEquals(64, edited.width)
+        assertEquals(80, edited.height)
+        val px = edited.getPixel(32, 40)
+        assertEquals(Color.red(px), Color.green(px))
+        assertEquals(Color.green(px), Color.blue(px))
+
+        source.recycle()
+        edited.recycle()
+    }
+
+    @Test
+    fun `v2 pdf page range parser handles ranges commas and bounds`() {
+        val parsed = PdfToolkitEngine.parsePageRange("1-3, 5, 8-7", totalPages = 10)
+        assertEquals(listOf(0, 1, 2, 4, 7, 6), parsed)
+    }
+
+    @Test
+    fun `v2 document scanner detects corners warps perspective and enhances scan`() {
+        val canvasBmp = Bitmap.createBitmap(200, 260, Bitmap.Config.ARGB_8888)
+        canvasBmp.eraseColor(Color.rgb(30, 30, 35))
+        // Draw bright white paper sheet inside dark desk background
+        for (y in 30 until 230) {
+            for (x in 24 until 176) {
+                canvasBmp.setPixel(x, y, Color.rgb(238, 236, 230))
+            }
+        }
+
+        val detected = DocumentScannerEngine.detectDocumentCorners(canvasBmp)
+        assertEquals(4, detected.size)
+
+        val warped = DocumentScannerEngine.perspectiveCorrect(
+            source = canvasBmp,
+            corners = listOf(
+                NormalizedPoint(0.12f, 0.12f),
+                NormalizedPoint(0.88f, 0.12f),
+                NormalizedPoint(0.88f, 0.88f),
+                NormalizedPoint(0.12f, 0.88f)
+            )
+        )
+        assertTrue(warped.width >= 100)
+        assertTrue(warped.height >= 140)
+
+        val enhanced = DocumentScannerEngine.enhanceScan(
+            source = warped,
+            filter = ScanFilter.BLACK_AND_WHITE,
+            removeShadows = true
+        )
+        assertEquals(warped.width, enhanced.width)
+        assertEquals(warped.height, enhanced.height)
+        // Bright paper center should whiten cleanly
+        assertEquals(255, Color.red(enhanced.getPixel(enhanced.width / 2, enhanced.height / 2)))
+
+        canvasBmp.recycle()
+        warped.recycle()
+        enhanced.recycle()
+    }
+
+    @Test
+    fun `v2 base64 decode and color descriptor work accurately`() {
+        val bmp = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.rgb(255, 0, 128))
+        val pngBytes = ByteArrayOutputStream().use { out ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        val dataUri = "data:image/png;base64," + Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+        val decoded = MoreUtilitiesEngine.decodeBase64ToBitmap(dataUri)
+        assertEquals(12, decoded.width)
+        assertEquals(12, decoded.height)
+
+        val info = MoreUtilitiesEngine.describeColor(Color.rgb(255, 0, 128))
+        assertEquals("#FF0080", info.hex)
+        assertEquals("rgb(255, 0, 128)", info.rgbLabel)
+
+        bmp.recycle()
+        decoded.recycle()
     }
 }

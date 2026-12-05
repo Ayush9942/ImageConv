@@ -2,6 +2,7 @@
     <string name="app_name">ImageConv</string>
     <string name="app_subtitle">Image Format Converter</string>
     <string name="app_tagline">Convert Images. Effortlessly.</string>
+    <string name="nav_tools">Tools</string>
     <string name="nav_converter">Converter</string>
     <string name="nav_settings">Settings</string>
     <string name="offline_badge">100% Offline</string>
@@ -54,12 +55,17 @@
     <!-- Settings & About & Developer -->
     <string name="settings_title">Settings</string>
     <string name="settings_appearance_section">Appearance</string>
+    <string name="settings_storage_section">Temporary Cache</string>
+    <string name="settings_clear_cache_title">Clear Temporary Working Files</string>
+    <string name="settings_clear_cache_desc">Removes cached exports and scanner previews. Your saved gallery photos and downloaded files are never affected.</string>
+    <string name="settings_clear_cache_action">Clear Cache</string>
+    <string name="settings_cache_cleared">Temporary cache cleared.</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_about_developer_section">About &amp; Developer</string>
     <string name="about_version_format">Version %1$s</string>
-    <string name="about_app_description">A fast, offline image format converter for Android supporting JPG, JPEG, PNG, WEBP, and BMP with full transparency handling and quality control.</string>
+    <string name="about_app_description">A complete offline Image &amp; PDF utility toolkit for Android featuring format conversion, compression, resizing, editing, EXIF metadata, full PDF tools, a multi-page Document Scanner, on-device OCR, and developer utilities.</string>
     <string name="developer_credit">Developed by Ayush Ranjan</string>
     <string name="developer_telegram_label">Telegram</string>
     <string name="developer_telegram_handle">@ayush9942</string>
