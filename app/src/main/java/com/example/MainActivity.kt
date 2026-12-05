@@ -53,7 +53,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.ThemeMode
-import com.example.tools.pdf.PdfToolkitEngine
 import com.example.ui.PixelConvertScreen
 import com.example.ui.ROUTE_SETTINGS
 import com.example.ui.ROUTE_TOOLS
@@ -120,7 +119,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        PdfToolkitEngine.ensureInit(this)
 
         if (savedInstanceState == null) {
             handleIncomingShareIntent(intent)

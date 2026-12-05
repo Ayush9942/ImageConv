@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Android APK
 
 on:
   push:
@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-debug-apk:
-    name: Build Debug APK
+  build-apk:
+    name: Build Debug & Optimized Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -46,11 +46,40 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Ensure release keystore exists for CI build
+        run: |
+          if [ ! -f my-upload-key.jks ]; then
+            keytool -genkeypair -v \
+              -keystore my-upload-key.jks \
+              -storepass android \
+              -alias upload \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=ImageConv Release,O=ImageConv,C=US"
+          fi
+
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x ./gradlew
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Assemble Optimized Release APK (R8 + Resource Shrinking)
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Upload Optimized Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ImageConv-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4

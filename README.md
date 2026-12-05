@@ -99,13 +99,13 @@ ImageConv uses a clean two-section navigation structure with adaptive `Navigatio
 ## Download & Install APK (GitHub Actions)
 
 1. Open this repository on GitHub and go to the **Actions** tab.
-2. Select the latest completed **Build Android Debug APK** workflow run.
-3. Under **Artifacts**, download **ImageConv-debug-apk** and extract `app-debug.apk`.
-4. Transfer `app-debug.apk` to your Android device (Android 8.0+) and install it.
+2. Select the latest completed **Build Android APK** workflow run.
+3. Under **Artifacts**, download **ImageConv-release-apk** (R8-optimized, ~4 MB) or **ImageConv-debug-apk** and extract the APK.
+4. Transfer the APK to your Android device (Android 8.0+) and install it.
 
 ## Building with GitHub Actions
 
-The included workflow at `.github/workflows/android.yml` builds automatically on every push to `main` (and supports manual triggers via **Actions → Build Android Debug APK → Run workflow**). It installs JDK 21, configures the Android SDK, generates a debug keystore if absent, compiles `./gradlew assembleDebug`, and uploads `app/build/outputs/apk/debug/app-debug.apk` as a downloadable artifact. No secrets or API keys are required.
+The included workflow at `.github/workflows/android.yml` builds automatically on every push to `main` (and supports manual triggers via **Actions → Build Android APK → Run workflow**). It installs JDK 21, configures the Android SDK, generates signing keystores if absent, compiles both `./gradlew assembleDebug` and the R8-minified `./gradlew assembleRelease`, and uploads `app-release.apk` and `app-debug.apk` as downloadable artifacts. No secrets or API keys are required.
 
 ## Building Locally with Gradle
 
