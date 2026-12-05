@@ -32,8 +32,11 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -182,7 +185,6 @@ fun EmptyStudioCard(
             }
         }
 
-        // Supported formats & privacy strip
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -285,6 +287,7 @@ fun ConversionProgressCard(
 @Composable
 fun ConversionResultCard(
     result: ConversionResult,
+    onTransferToGallery: () -> Unit,
     onOpenImage: (ConversionResult) -> Unit,
     onShareImage: (ConversionResult) -> Unit,
     onConvertAnother: () -> Unit,
@@ -318,7 +321,9 @@ fun ConversionResultCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.conversion_complete),
+                        text = stringResource(
+                            if (result.savedToGallery) R.string.saved_to_gallery_title else R.string.conversion_complete
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -362,12 +367,63 @@ fun ConversionResultCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = result.relativePath,
+                        text = stringResource(
+                            if (result.savedToGallery) R.string.saved_to_gallery_hint else R.string.ready_to_transfer_hint
+                        ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // Explicit option to transfer converted photo directly to device Gallery
+            Button(
+                onClick = onTransferToGallery,
+                enabled = !result.savedToGallery && !result.isSavingToGallery,
+                shape = RoundedCornerShape(14.dp),
+                colors = if (result.savedToGallery) {
+                    ButtonDefaults.buttonColors(
+                        disabledContainerColor = MaterialTheme.colorScheme.tertiary,
+                        disabledContentColor = MaterialTheme.colorScheme.onTertiary
+                    )
+                } else {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("save_to_gallery_button")
+            ) {
+                when {
+                    result.isSavingToGallery -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(text = stringResource(R.string.transferring_to_gallery))
+                    }
+                    result.savedToGallery -> {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.saved_to_gallery_button))
+                    }
+                    else -> {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.save_to_gallery_button))
+                    }
                 }
             }
 
@@ -375,7 +431,7 @@ fun ConversionResultCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                FilledTonalButton(
                     onClick = { onOpenImage(result) },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier

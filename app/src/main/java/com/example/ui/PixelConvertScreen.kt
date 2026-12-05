@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,15 +24,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.ConversionResult
 import com.example.data.ConversionStatus
+import com.example.data.OutputFormat
 import com.example.data.PixelConvertUiState
 import com.example.data.ThemeMode
 import com.example.ui.components.ConversionProgressCard
@@ -92,7 +93,11 @@ fun PixelConvertScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Zero-permission Android Photo Picker for gallery selection
+    // Native Back gesture returns from the active conversion workbench back to the image picker home
+    BackHandler(enabled = uiState.selectedImage != null) {
+        viewModel.clearSelection()
+    }
+
     val galleryPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -101,7 +106,6 @@ fun PixelConvertScreen(
         }
     }
 
-    // Zero-permission Storage Access Framework file picker (supports BMP, WEBP, PNG, JPG, etc.)
     val fileManagerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -110,11 +114,11 @@ fun PixelConvertScreen(
         }
     }
 
-    // Only used on Android 8.0–9 (API 26–28) for writing to public Pictures/PixelConvert
+    // Only requested on Android 8.0–9 (API 26–28) when user explicitly taps "Save to Gallery"
     val legacyWritePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        viewModel.onPermissionResult(granted)
+        viewModel.onGalleryPermissionResult(granted)
     }
 
     val launchGalleryPicker = {
@@ -127,20 +131,20 @@ fun PixelConvertScreen(
         fileManagerLauncher.launch(arrayOf("image/*"))
     }
 
-    val triggerConversion = {
+    val triggerTransferToGallery = {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val hasPermission = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) == PackageManager.PERMISSION_GRANTED
             if (hasPermission) {
-                viewModel.startConversion()
+                viewModel.transferToGallery()
             } else {
-                viewModel.onPermissionRequired()
+                viewModel.onGalleryPermissionRequired()
                 legacyWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
         } else {
-            viewModel.startConversion()
+            viewModel.transferToGallery()
         }
     }
 
@@ -151,11 +155,13 @@ fun PixelConvertScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             PixelConvertTopBar(
+                hasSelectedImage = uiState.selectedImage != null,
                 themeMode = uiState.themeMode,
+                onBackToPicker = viewModel::clearSelection,
                 onCycleTheme = viewModel::onCycleThemeMode,
                 onOpenSettings = onOpenSettings
             )
@@ -166,7 +172,7 @@ fun PixelConvertScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            val isExpanded = maxWidth >= 760.dp
+            val isExpanded = maxWidth >= 720.dp
 
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -179,8 +185,7 @@ fun PixelConvertScreen(
                         .fillMaxSize()
                         .widthIn(max = maxContentWidth)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .navigationBarsPadding(),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     ErrorBannerCard(
@@ -205,7 +210,8 @@ fun PixelConvertScreen(
                             onFormatSelected = viewModel::onOutputFormatSelected,
                             onQualityChange = viewModel::onQualityChanged,
                             onFileNameChange = viewModel::onFileNameChanged,
-                            onConvertClick = triggerConversion,
+                            onConvertClick = viewModel::startConversion,
+                            onTransferToGallery = triggerTransferToGallery,
                             onOpenResult = { result ->
                                 val opened = openConvertedImage(context, result, openTitle)
                                 if (!opened) {
@@ -230,7 +236,9 @@ fun PixelConvertScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PixelConvertTopBar(
+    hasSelectedImage: Boolean,
     themeMode: ThemeMode,
+    onBackToPicker: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -245,18 +253,33 @@ private fun PixelConvertTopBar(
             containerColor = MaterialTheme.colorScheme.background
         ),
         navigationIcon = {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .size(36.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_imageconv_logo),
-                    contentDescription = stringResource(R.string.app_logo_cd),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
+            if (hasSelectedImage) {
+                IconButton(
+                    onClick = onBackToPicker,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("converter_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.navigate_back_cd),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .size(36.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_imageconv_logo),
+                        contentDescription = stringResource(R.string.app_logo_cd),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         },
         title = {
@@ -309,10 +332,11 @@ private fun WorkbenchContent(
     onPickFromGallery: () -> Unit,
     onBrowseFiles: () -> Unit,
     onClearSelection: () -> Unit,
-    onFormatSelected: (com.example.data.OutputFormat) -> Unit,
+    onFormatSelected: (OutputFormat) -> Unit,
     onQualityChange: (Int) -> Unit,
     onFileNameChange: (String) -> Unit,
     onConvertClick: () -> Unit,
+    onTransferToGallery: () -> Unit,
     onOpenResult: (ConversionResult) -> Unit,
     onShareResult: (ConversionResult) -> Unit
 ) {
@@ -389,6 +413,7 @@ private fun WorkbenchContent(
                 if (result != null) {
                     ConversionResultCard(
                         result = result,
+                        onTransferToGallery = onTransferToGallery,
                         onOpenImage = onOpenResult,
                         onShareImage = onShareResult,
                         onConvertAnother = onClearSelection
@@ -448,13 +473,13 @@ private fun openConvertedImage(
     chooserTitle: String
 ): Boolean {
     return runCatching {
+        val uri = result.activeUri
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(result.savedUri, result.mimeType)
+            setDataAndType(uri, result.mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = ClipData.newRawUri(result.outputFileName, result.savedUri)
+            clipData = ClipData.newRawUri(result.outputFileName, uri)
         }
-        val chooser = Intent.createChooser(viewIntent, chooserTitle)
-        context.startActivity(chooser)
+        context.startActivity(Intent.createChooser(viewIntent, chooserTitle))
         true
     }.getOrDefault(false)
 }
@@ -465,11 +490,12 @@ private fun shareConvertedImage(
     chooserTitle: String
 ) {
     runCatching {
+        val uri = result.activeUri
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = result.mimeType
-            putExtra(Intent.EXTRA_STREAM, result.savedUri)
+            putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = ClipData.newRawUri(result.outputFileName, result.savedUri)
+            clipData = ClipData.newRawUri(result.outputFileName, uri)
         }
         context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
     }

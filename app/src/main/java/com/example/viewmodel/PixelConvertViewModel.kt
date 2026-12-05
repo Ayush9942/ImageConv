@@ -35,7 +35,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
             _uiState.update {
                 it.copy(
                     status = ConversionStatus.LoadingImage,
-                    pendingPermissionRetry = false
+                    pendingGalleryPermissionRetry = false
                 )
             }
             try {
@@ -132,20 +132,20 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(themeMode = mode) }
     }
 
-    fun onPermissionRequired() {
-        _uiState.update { it.copy(pendingPermissionRetry = true) }
+    fun onGalleryPermissionRequired() {
+        _uiState.update { it.copy(pendingGalleryPermissionRetry = true) }
     }
 
-    fun onPermissionResult(granted: Boolean) {
-        val shouldRetry = _uiState.value.pendingPermissionRetry
-        _uiState.update { it.copy(pendingPermissionRetry = false) }
+    fun onGalleryPermissionResult(granted: Boolean) {
+        val shouldRetry = _uiState.value.pendingGalleryPermissionRetry
+        _uiState.update { it.copy(pendingGalleryPermissionRetry = false) }
         if (granted && shouldRetry) {
-            startConversion()
+            transferToGallery()
         } else if (!granted) {
             _uiState.update {
                 it.copy(
                     status = ConversionStatus.Error(
-                        "Storage permission is required on Android 8–9 to save into Pictures/ImageConv."
+                        "Storage permission is required on Android 8–9 to transfer photos to Gallery."
                     )
                 )
             }
@@ -165,12 +165,13 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
             try {
                 val request = ConversionRequest(
                     sourceUri = selected.uri,
+                    cachedSourcePath = selected.cachedSourcePath,
                     outputFormat = snapshot.selectedOutputFormat,
                     quality = snapshot.quality,
                     customFileName = snapshot.customFileName.ifBlank { selected.baseName },
                     sourceSizeBytes = selected.sizeBytes
                 )
-                val result = converter.convertAndSave(request) { stage ->
+                val result = converter.convertToTempOutput(request) { stage ->
                     _uiState.update { current ->
                         current.copy(status = ConversionStatus.Converting(stage))
                     }
@@ -198,11 +199,56 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun transferToGallery() {
+        val currentSuccess = _uiState.value.status as? ConversionStatus.Success ?: return
+        val result = currentSuccess.result
+        if (result.savedToGallery || result.isSavingToGallery) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(status = ConversionStatus.Success(result.copy(isSavingToGallery = true)))
+            }
+            try {
+                val galleryUri = converter.transferResultToGallery(result)
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Success(
+                            result.copy(
+                                galleryUri = galleryUri,
+                                savedToGallery = true,
+                                isSavingToGallery = false
+                            )
+                        )
+                    )
+                }
+            } catch (e: ImageConversionException) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            e.message ?: "Unable to transfer image to Gallery."
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            "Unable to transfer image to Gallery."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun clearSelection() {
         activeJob?.cancel()
         val oldPreview = _uiState.value.selectedImage?.previewBitmap
         _uiState.update { current ->
             PixelConvertUiState(themeMode = current.themeMode)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            converter.clearTemporaryCache()
         }
         if (oldPreview != null && !oldPreview.isRecycled) {
             oldPreview.recycle()
@@ -225,5 +271,6 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
         if (preview != null && !preview.isRecycled) {
             preview.recycle()
         }
+        converter.clearTemporaryCache()
     }
 }

@@ -4,14 +4,18 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.converter.BmpCodec
 import com.example.converter.ImageConverter
 import com.example.converter.ImageFormatDetector
+import com.example.data.ConversionRequest
 import com.example.data.DetectedImageFormat
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -92,25 +96,20 @@ class ExampleRobolectricTest {
         val bitmap = Bitmap.createBitmap(10, 8, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.argb(128, 30, 120, 220))
 
-        // 24-bit opaque BMP
         val bmp24 = ByteArrayOutputStream().use { out ->
             BmpCodec.encode(bitmap, preserveAlpha = false, outputStream = out)
             out.toByteArray()
         }
         assertEquals(DetectedImageFormat.BMP, ImageFormatDetector.detect(bmp24, bmp24.size))
-        // 14 (file header) + 40 (info header) + 8 rows * 32-byte stride (10*3=30 padded to 32)
         assertEquals(14 + 40 + (8 * 32), bmp24.size)
 
-        // 32-bit BGRA BMP with alpha
         val bmp32 = ByteArrayOutputStream().use { out ->
             BmpCodec.encode(bitmap, preserveAlpha = true, outputStream = out)
             out.toByteArray()
         }
         assertEquals(DetectedImageFormat.BMP, ImageFormatDetector.detect(bmp32, bmp32.size))
-        // 14 (file header) + 108 (V4 header) + 8 rows * 40 bytes
         assertEquals(14 + 108 + (8 * 40), bmp32.size)
 
-        // PNG encoding
         val pngBytes = ByteArrayOutputStream().use { out ->
             ImageConverter.encodeBitmap(bitmap, OutputFormat.PNG, 100, true, out)
             out.toByteArray()
@@ -121,5 +120,45 @@ class ExampleRobolectricTest {
 
         bitmap.recycle()
         decodedPng?.recycle()
+    }
+
+    @Test
+    fun `convertToTempOutput converts cached JPG source to valid PNG file end-to-end`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sourceBitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        sourceBitmap.eraseColor(Color.rgb(45, 90, 210))
+
+        val sourceFile = File(context.cacheDir, "test_input_sample.jpg")
+        FileOutputStream(sourceFile).use { out ->
+            sourceBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        sourceBitmap.recycle()
+
+        val converter = ImageConverter(context)
+        val result = converter.convertToTempOutput(
+            request = ConversionRequest(
+                sourceUri = Uri.fromFile(sourceFile),
+                cachedSourcePath = sourceFile.absolutePath,
+                outputFormat = OutputFormat.PNG,
+                quality = 100,
+                customFileName = "converted_sample",
+                sourceSizeBytes = sourceFile.length()
+            ),
+            onStageChanged = {}
+        )
+
+        assertEquals("converted_sample.png", result.outputFileName)
+        assertEquals(32, result.width)
+        assertEquals(24, result.height)
+        assertFalse(result.savedToGallery)
+        val outputFile = File(result.tempFilePath)
+        assertTrue(outputFile.exists())
+        assertTrue(outputFile.length() > 0L)
+
+        val header = outputFile.readBytes()
+        assertEquals(DetectedImageFormat.PNG, ImageFormatDetector.detect(header, header.size))
+
+        sourceFile.delete()
+        converter.clearTemporaryCache()
     }
 }

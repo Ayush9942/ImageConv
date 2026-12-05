@@ -494,7 +494,7 @@ fun OutputFileNameCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Pictures/ImageConv/$sanitizedPreview.${outputFormat.extension}",
+                    text = "$sanitizedPreview.${outputFormat.extension}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

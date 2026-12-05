@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -24,22 +25,23 @@ data class SourceFileMetadata(
     val mimeType: String?
 )
 
-data class SavedOutputHandle(
-    val uri: Uri,
+data class TempOutputHandle(
+    val file: File,
+    val shareUri: Uri,
     val actualFileName: String,
-    val relativePath: String,
     val sizeBytes: Long
 )
 
 /**
- * Handles reading metadata for picked image URIs and saving converted output files
- * into Pictures/PixelConvert using Scoped Storage (API 29+) or MediaScanner + FileProvider (API 26–28).
+ * Handles reading metadata for picked image URIs, managing temporary conversion cache files
+ * (so the app never creates permanent storage folders on its own), and transferring converted
+ * images to the device Gallery on demand.
  */
 class ImageStorageRepository(private val context: Context) {
 
     companion object {
-        const val OUTPUT_SUBFOLDER = "ImageConv"
-        val RELATIVE_PICTURES_PATH: String = "${Environment.DIRECTORY_PICTURES}/$OUTPUT_SUBFOLDER"
+        private const val SOURCE_CACHE_DIR = "source"
+        private const val CONVERTED_CACHE_DIR = "converted"
 
         private val KNOWN_IMAGE_EXTENSIONS = setOf(
             "jpg", "jpeg", "png", "webp", "bmp", "gif", "heic", "heif", "avif"
@@ -55,7 +57,6 @@ class ImageStorageRepository(private val context: Context) {
                 .replace(Regex("\\s+"), " ")
                 .trim('.', ' ')
 
-            // Strip trailing known image extension if user accidentally included one
             val lastDot = cleaned.lastIndexOf('.')
             if (lastDot > 0) {
                 val ext = cleaned.substring(lastDot + 1).lowercase(Locale.ROOT)
@@ -139,36 +140,110 @@ class ImageStorageRepository(private val context: Context) {
     }
 
     /**
-     * Creates an output file in Pictures/PixelConvert, streams encoded bytes into it via [writeContent],
-     * finalizes MediaStore visibility, and returns the saved URI and final file size.
+     * Copies a picked image URI into a single temporary cache file so subsequent decoding
+     * and conversion remain reliable even if the temporary Picker/Share URI grant expires.
      */
     @Throws(IOException::class)
-    fun saveImage(
+    fun copySourceToTempCache(uri: Uri): File {
+        val dir = File(context.cacheDir, SOURCE_CACHE_DIR).apply { mkdirs() }
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+
+        val target = File(dir, "active_source.tmp")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Could not open the selected image file.")
+
+        input.use { src ->
+            FileOutputStream(target).use { dst ->
+                src.copyTo(dst, bufferSize = 32 * 1024)
+                dst.flush()
+            }
+        }
+        return target
+    }
+
+    /**
+     * Writes the encoded converted image to temporary app cache (not permanent device storage)
+     * and exposes a shareable FileProvider URI for immediate preview, open, or share.
+     */
+    @Throws(IOException::class)
+    fun writeConvertedToTempCache(
         baseFileName: String,
         outputFormat: OutputFormat,
         writeContent: (OutputStream) -> Unit
-    ): SavedOutputHandle {
+    ): TempOutputHandle {
+        val dir = File(context.cacheDir, CONVERTED_CACHE_DIR).apply { mkdirs() }
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+
         val sanitizedBase = sanitizeBaseFileName(baseFileName)
-        val desiredFileName = "$sanitizedBase.${outputFormat.extension}"
+        val fileName = "$sanitizedBase.${outputFormat.extension}"
+        val outFile = File(dir, fileName)
+
+        var bytesWritten = 0L
+        try {
+            CountingOutputStream(FileOutputStream(outFile)).use { countingOut ->
+                writeContent(countingOut)
+                countingOut.flush()
+                bytesWritten = countingOut.bytesWritten
+            }
+        } catch (t: Throwable) {
+            runCatching { if (outFile.exists()) outFile.delete() }
+            if (t is IOException) throw t
+            throw IOException("Failed to encode converted image: ${t.message}", t)
+        }
+
+        val shareUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            outFile
+        )
+
+        return TempOutputHandle(
+            file = outFile,
+            shareUri = shareUri,
+            actualFileName = fileName,
+            sizeBytes = bytesWritten
+        )
+    }
+
+    /**
+     * Transfers an already-converted temporary image file directly to the device Gallery
+     * (standard Pictures collection via MediaStore on Android 10+, or Pictures + MediaScanner on Android 8–9).
+     */
+    @Throws(IOException::class)
+    fun transferToGallery(
+        tempFile: File,
+        fileName: String,
+        outputFormat: OutputFormat
+    ): Uri {
+        if (!tempFile.exists()) {
+            throw IOException("Converted image is no longer available. Please convert again.")
+        }
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveWithMediaStore(desiredFileName, outputFormat, writeContent)
+            transferWithMediaStore(tempFile, fileName, outputFormat)
         } else {
-            saveLegacyExternalPictures(sanitizedBase, outputFormat, writeContent)
+            transferLegacyPictures(tempFile, fileName, outputFormat)
         }
     }
 
-    private fun saveWithMediaStore(
-        desiredFileName: String,
-        outputFormat: OutputFormat,
-        writeContent: (OutputStream) -> Unit
-    ): SavedOutputHandle {
+    fun clearTempFiles() {
+        runCatching {
+            File(context.cacheDir, SOURCE_CACHE_DIR).listFiles()?.forEach { it.delete() }
+            File(context.cacheDir, CONVERTED_CACHE_DIR).listFiles()?.forEach { it.delete() }
+        }
+    }
+
+    private fun transferWithMediaStore(
+        tempFile: File,
+        fileName: String,
+        outputFormat: OutputFormat
+    ): Uri {
         val resolver = context.contentResolver
         val contentValues = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, desiredFileName)
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, outputFormat.mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, RELATIVE_PICTURES_PATH)
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
@@ -180,16 +255,16 @@ class ImageStorageRepository(private val context: Context) {
         }
 
         val uri = resolver.insert(collection, contentValues)
-            ?: throw IOException("Unable to create entry in Pictures/ImageConv.")
+            ?: throw IOException("Unable to transfer image to Gallery.")
 
-        var bytesWritten = 0L
         try {
-            val rawOut = resolver.openOutputStream(uri)
-                ?: throw IOException("Unable to open output stream for converted image.")
-            CountingOutputStream(rawOut).use { countingOut ->
-                writeContent(countingOut)
-                countingOut.flush()
-                bytesWritten = countingOut.bytesWritten
+            val out = resolver.openOutputStream(uri)
+                ?: throw IOException("Unable to open Gallery output stream.")
+            out.use { dst ->
+                FileInputStream(tempFile).use { src ->
+                    src.copyTo(dst, bufferSize = 32 * 1024)
+                    dst.flush()
+                }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -198,51 +273,44 @@ class ImageStorageRepository(private val context: Context) {
                 }
                 resolver.update(uri, finalizeValues, null, null)
             }
-
-            val finalName = queryDisplayName(uri) ?: desiredFileName
-            return SavedOutputHandle(
-                uri = uri,
-                actualFileName = finalName,
-                relativePath = "$RELATIVE_PICTURES_PATH/$finalName",
-                sizeBytes = bytesWritten
-            )
+            return uri
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             if (t is IOException) throw t
-            throw IOException("Failed to save converted image: ${t.message}", t)
+            throw IOException("Failed to transfer image to Gallery: ${t.message}", t)
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacyExternalPictures(
-        sanitizedBase: String,
-        outputFormat: OutputFormat,
-        writeContent: (OutputStream) -> Unit
-    ): SavedOutputHandle {
+    private fun transferLegacyPictures(
+        tempFile: File,
+        fileName: String,
+        outputFormat: OutputFormat
+    ): Uri {
         val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-        val targetDir = File(picturesDir, OUTPUT_SUBFOLDER)
-        if (!targetDir.exists() && !targetDir.mkdirs()) {
-            throw IOException("Unable to create folder Pictures/$OUTPUT_SUBFOLDER.")
+        if (!picturesDir.exists() && !picturesDir.mkdirs()) {
+            throw IOException("Unable to access Pictures directory.")
         }
 
-        var candidate = File(targetDir, "$sanitizedBase.${outputFormat.extension}")
+        val base = stripExtension(fileName)
+        var candidate = File(picturesDir, "$base.${outputFormat.extension}")
         var suffix = 1
         while (candidate.exists()) {
-            candidate = File(targetDir, "${sanitizedBase}_$suffix.${outputFormat.extension}")
+            candidate = File(picturesDir, "${base}_$suffix.${outputFormat.extension}")
             suffix++
         }
 
-        var bytesWritten = 0L
         try {
-            CountingOutputStream(FileOutputStream(candidate)).use { countingOut ->
-                writeContent(countingOut)
-                countingOut.flush()
-                bytesWritten = countingOut.bytesWritten
+            FileInputStream(tempFile).use { src ->
+                FileOutputStream(candidate).use { dst ->
+                    src.copyTo(dst, bufferSize = 32 * 1024)
+                    dst.flush()
+                }
             }
         } catch (t: Throwable) {
             runCatching { if (candidate.exists()) candidate.delete() }
             if (t is IOException) throw t
-            throw IOException("Failed to write converted image: ${t.message}", t)
+            throw IOException("Failed to save image to Gallery: ${t.message}", t)
         }
 
         MediaScannerConnection.scanFile(
@@ -252,37 +320,11 @@ class ImageStorageRepository(private val context: Context) {
             null
         )
 
-        val shareableUri = FileProvider.getUriForFile(
+        return FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             candidate
         )
-
-        return SavedOutputHandle(
-            uri = shareableUri,
-            actualFileName = candidate.name,
-            relativePath = "$RELATIVE_PICTURES_PATH/${candidate.name}",
-            sizeBytes = bytesWritten
-        )
-    }
-
-    private fun queryDisplayName(uri: Uri): String? {
-        return runCatching {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && !cursor.isNull(idx)) cursor.getString(idx) else null
-                } else {
-                    null
-                }
-            }
-        }.getOrNull()
     }
 
     private class CountingOutputStream(private val delegate: OutputStream) : OutputStream() {

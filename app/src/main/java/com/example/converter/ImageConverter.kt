@@ -17,7 +17,10 @@ import com.example.data.DetectedImageFormat
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.SelectedImageInfo
+import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import kotlin.math.max
 
@@ -34,7 +37,7 @@ class ImageConverter(
 
     companion object {
         private const val PREVIEW_MAX_EDGE_PX = 1440
-        private const val MAX_SAFE_PIXELS = 80_000_000L // ~80MP guard against impossible heap allocations
+        private const val MAX_SAFE_PIXELS = 80_000_000L
 
         /**
          * Composites [source] onto a solid opaque white background so transparent regions
@@ -59,7 +62,6 @@ class ImageConverter(
             if (width <= 0 || height <= 0) return false
 
             val rowBuffer = IntArray(width)
-            // Sample every row for small/medium images, stride gently for massive images
             val yStep = if (height > 1024) 2 else 1
             var y = 0
             while (y < height) {
@@ -156,31 +158,40 @@ class ImageConverter(
     }
 
     /**
-     * Inspects the selected image URI: detects true format from magic bytes, reads original dimensions,
-     * detects EXIF orientation & alpha transparency, and decodes a memory-safe preview bitmap.
+     * Inspects the selected image URI: caches the source stream locally in temporary cache so
+     * conversion never loses access, detects true format from magic bytes, reads dimensions &
+     * EXIF orientation, checks alpha transparency, and decodes a memory-safe preview bitmap.
      */
     @Throws(ImageConversionException::class)
     fun inspectImage(uri: Uri): SelectedImageInfo {
-        val resolver = context.contentResolver
         val metadata = storageRepository.querySourceMetadata(uri)
+        val cachedFile = runCatching { storageRepository.copySourceToTempCache(uri) }.getOrNull()
+        val cachedPath = cachedFile?.absolutePath
+        val actualSizeBytes = if (metadata.sizeBytes > 0L) {
+            metadata.sizeBytes
+        } else {
+            cachedFile?.length() ?: 0L
+        }
 
         val detectedFormat = try {
-            resolver.openInputStream(uri)?.use { stream ->
+            openSourceStream(uri, cachedPath).use { stream ->
                 ImageFormatDetector.detectFromStream(stream, metadata.mimeType, metadata.displayName)
-            } ?: throw ImageConversionException("Could not open the selected image file.")
+            }
         } catch (e: ImageConversionException) {
             throw e
         } catch (e: Exception) {
             throw ImageConversionException("Unable to read image file. Please choose a valid image.", e)
         }
 
-        val orientation = readExifOrientation(uri)
+        val orientation = readExifOrientation(uri, cachedPath)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try {
-            resolver.openInputStream(uri)?.use { stream ->
+            openSourceStream(uri, cachedPath).use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
             }
+        } catch (e: ImageConversionException) {
+            throw e
         } catch (e: Exception) {
             throw ImageConversionException("The selected image appears corrupted or unreadable.", e)
         }
@@ -195,14 +206,13 @@ class ImageConverter(
             originalHeight = if (swapped) bounds.outWidth else bounds.outHeight
 
             val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, PREVIEW_MAX_EDGE_PX)
-            val decoded = decodeWithBitmapFactory(uri, sampleSize)
-                ?: decodeWithImageDecoderFallback(uri, sampleSize)
+            val decoded = decodeWithBitmapFactory(uri, cachedPath, sampleSize)
+                ?: decodeWithImageDecoderFallback(uri, cachedPath, sampleSize)
                 ?: throw ImageConversionException("Unsupported or corrupted image file.")
 
             previewBitmap = applyExifOrientation(decoded, orientation)
         } else {
-            // Some newer formats (e.g., HEIF/AVIF on API 28+) might only decode via ImageDecoder
-            val decoded = decodeWithImageDecoderFallback(uri, sampleSize = 1)
+            val decoded = decodeWithImageDecoderFallback(uri, cachedPath, sampleSize = 1)
                 ?: throw ImageConversionException("Unsupported or corrupted image file. Please choose a valid JPG, PNG, WEBP, or BMP image.")
             originalWidth = decoded.width
             originalHeight = decoded.height
@@ -219,12 +229,13 @@ class ImageConverter(
 
         return SelectedImageInfo(
             uri = uri,
+            cachedSourcePath = cachedPath,
             displayName = metadata.displayName,
             baseName = metadata.baseName,
             detectedFormat = resolvedFormat,
             width = originalWidth,
             height = originalHeight,
-            sizeBytes = metadata.sizeBytes,
+            sizeBytes = actualSizeBytes,
             hasTransparency = hasTransparency,
             previewBitmap = previewBitmap
         )
@@ -232,23 +243,23 @@ class ImageConverter(
 
     /**
      * Performs full-resolution decoding, orientation normalization, transparency handling,
-     * format encoding, and saving to Pictures/PixelConvert.
+     * and real format encoding into temporary app cache. The user can then immediately open,
+     * share, or transfer the converted image to their device Gallery.
      */
     @Throws(ImageConversionException::class)
-    fun convertAndSave(
+    fun convertToTempOutput(
         request: ConversionRequest,
         onStageChanged: (ConversionStage) -> Unit
     ): ConversionResult {
         onStageChanged(ConversionStage.READING)
-        val resolver = context.contentResolver
-        val orientation = readExifOrientation(request.sourceUri)
+        val orientation = readExifOrientation(request.sourceUri, request.cachedSourcePath)
 
-        // Probe bounds to enforce safe memory limits before allocating full pixel buffer
+        // Probe bounds safely without relying on decodeStream's null return when inJustDecodeBounds=true
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try {
-            resolver.openInputStream(request.sourceUri)?.use { stream ->
+            openSourceStream(request.sourceUri, request.cachedSourcePath).use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: throw ImageConversionException("Could not access the source image.")
+            }
         } catch (e: ImageConversionException) {
             throw e
         } catch (e: Exception) {
@@ -259,14 +270,13 @@ class ImageConverter(
 
         val sampleSize = computeSafeFullDecodeSampleSize(bounds.outWidth, bounds.outHeight)
         val decodedBitmap = try {
-            decodeWithBitmapFactory(request.sourceUri, sampleSize)
-                ?: decodeWithImageDecoderFallback(request.sourceUri, sampleSize)
+            decodeWithBitmapFactory(request.sourceUri, request.cachedSourcePath, sampleSize)
+                ?: decodeWithImageDecoderFallback(request.sourceUri, request.cachedSourcePath, sampleSize)
                 ?: throw ImageConversionException("Corrupted or unsupported image could not be decoded.")
         } catch (oom: OutOfMemoryError) {
-            // Retry safely with 2x downsampling rather than crashing the app
             val fallbackSample = (sampleSize * 2).coerceAtLeast(2)
             try {
-                decodeWithBitmapFactory(request.sourceUri, fallbackSample)
+                decodeWithBitmapFactory(request.sourceUri, request.cachedSourcePath, fallbackSample)
                     ?: throw ImageConversionException(
                         "This image is too large for available device memory.",
                         oom
@@ -295,7 +305,7 @@ class ImageConverter(
             val width = orientedBitmap.width
             val height = orientedBitmap.height
 
-            val savedHandle = storageRepository.saveImage(
+            val tempHandle = storageRepository.writeConvertedToTempCache(
                 baseFileName = request.customFileName,
                 outputFormat = request.outputFormat
             ) { outputStream ->
@@ -307,24 +317,26 @@ class ImageConverter(
                     hasTransparency = hasTransparency,
                     outputStream = outputStream
                 )
-                onStageChanged(ConversionStage.SAVING)
+                onStageChanged(ConversionStage.FINALIZING)
             }
 
             return ConversionResult(
-                savedUri = savedHandle.uri,
-                outputFileName = savedHandle.actualFileName,
-                relativePath = savedHandle.relativePath,
+                tempFilePath = tempHandle.file.absolutePath,
+                shareUri = tempHandle.shareUri,
+                outputFileName = tempHandle.actualFileName,
                 outputFormat = request.outputFormat,
                 width = width,
                 height = height,
-                outputSizeBytes = savedHandle.sizeBytes,
+                outputSizeBytes = tempHandle.sizeBytes,
                 sourceSizeBytes = request.sourceSizeBytes,
-                mimeType = request.outputFormat.mimeType
+                mimeType = request.outputFormat.mimeType,
+                savedToGallery = false,
+                isSavingToGallery = false
             )
         } catch (e: ImageConversionException) {
             throw e
         } catch (e: IOException) {
-            throw ImageConversionException(e.message ?: "Failed to save converted image.", e)
+            throw ImageConversionException(e.message ?: "Failed to encode converted image.", e)
         } catch (oom: OutOfMemoryError) {
             throw ImageConversionException("Not enough device memory to encode this image.", oom)
         } catch (e: Exception) {
@@ -336,21 +348,71 @@ class ImageConverter(
         }
     }
 
-    private fun decodeWithBitmapFactory(uri: Uri, sampleSize: Int): Bitmap? {
+    /**
+     * Transfers a converted image from temporary cache into the device Gallery.
+     */
+    @Throws(ImageConversionException::class)
+    fun transferResultToGallery(result: ConversionResult): Uri {
+        return try {
+            storageRepository.transferToGallery(
+                tempFile = File(result.tempFilePath),
+                fileName = result.outputFileName,
+                outputFormat = result.outputFormat
+            )
+        } catch (e: IOException) {
+            throw ImageConversionException(e.message ?: "Failed to transfer image to Gallery.", e)
+        } catch (e: Exception) {
+            throw ImageConversionException("Could not save image to Gallery: ${e.message}", e)
+        }
+    }
+
+    fun clearTemporaryCache() {
+        storageRepository.clearTempFiles()
+    }
+
+    @Throws(ImageConversionException::class)
+    private fun openSourceStream(uri: Uri, cachedPath: String?): InputStream {
+        if (!cachedPath.isNullOrBlank()) {
+            val file = File(cachedPath)
+            if (file.exists() && file.canRead() && file.length() > 0L) {
+                return FileInputStream(file)
+            }
+        }
+        return try {
+            context.contentResolver.openInputStream(uri)
+                ?: throw ImageConversionException("Could not access the source image.")
+        } catch (e: ImageConversionException) {
+            throw e
+        } catch (e: Exception) {
+            throw ImageConversionException("Could not access the source image.", e)
+        }
+    }
+
+    private fun decodeWithBitmapFactory(uri: Uri, cachedPath: String?, sampleSize: Int): Bitmap? {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSize.coerceAtLeast(1)
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inMutable = false
         }
-        return context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, options)
-        }
+        return runCatching {
+            openSourceStream(uri, cachedPath).use { stream ->
+                BitmapFactory.decodeStream(stream, null, options)
+            }
+        }.getOrNull()
     }
 
-    private fun decodeWithImageDecoderFallback(uri: Uri, sampleSize: Int): Bitmap? {
+    private fun decodeWithImageDecoderFallback(
+        uri: Uri,
+        cachedPath: String?,
+        sampleSize: Int
+    ): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return runCatching {
-            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            val source = if (!cachedPath.isNullOrBlank() && File(cachedPath).exists()) {
+                ImageDecoder.createSource(File(cachedPath))
+            } else {
+                ImageDecoder.createSource(context.contentResolver, uri)
+            }
             ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 if (sampleSize > 1) {
@@ -360,14 +422,14 @@ class ImageConverter(
         }.getOrNull()
     }
 
-    private fun readExifOrientation(uri: Uri): Int {
+    private fun readExifOrientation(uri: Uri, cachedPath: String?): Int {
         return runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            openSourceStream(uri, cachedPath).use { stream ->
                 ExifInterface(stream).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
                     ExifInterface.ORIENTATION_NORMAL
                 )
-            } ?: ExifInterface.ORIENTATION_NORMAL
+            }
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
     }
 
@@ -429,7 +491,6 @@ class ImageConverter(
         if (width <= 0 || height <= 0) return 1
         var sample = 1
         val maxHeapBytes = Runtime.getRuntime().maxMemory()
-        // Reserve room for source + potential white-flatten copy + encoder buffers
         val safePixelBudget = (maxHeapBytes / 16L).coerceAtMost(MAX_SAFE_PIXELS)
         while ((width.toLong() / sample) * (height.toLong() / sample) > safePixelBudget) {
             sample *= 2

@@ -3,7 +3,7 @@
 **ImageConv** — *Image Format Converter*  
 *Convert Images. Effortlessly.*
 
-**ImageConv** is a lightweight, offline native Android image format converter built with Kotlin, Jetpack Compose, and Material 3. It decodes and re-encodes images directly on your device—preserving original dimensions, managing transparency accurately, and saving converted files cleanly to `Pictures/ImageConv`.
+**ImageConv** is a lightweight, offline native Android image format converter built with Kotlin, Jetpack Compose, and Material 3. It decodes and re-encodes images directly on your device—preserving original dimensions, managing transparency accurately, and letting you open, share, or transfer converted photos directly to your Gallery on demand.
 
 ## Table of Contents
 
@@ -42,10 +42,11 @@ ImageConv performs real pixel decoding and format re-encoding rather than renami
 - **Original Dimensions Preserved**: Maintains source pixel width and height by default, with memory-safe guards to prevent out-of-memory crashes on very large files.
 - **Quality Control**: Fine-tune output quality from `0` to `100` with quick presets (`60%`, `80%`, `90%`, `100%`) for lossy formats (`JPG`, `JPEG`, `WEBP`).
 - **Custom Output Filenames**: Edit the destination filename with automatic sanitization and extension protection.
-- **Dedicated Output Folder**: Saves converted images to `Pictures/ImageConv`.
+- **No Forced App Storage**: Conversions run in temporary cache so no unnecessary folders are created; transfer converted photos to your device **Gallery** with one tap whenever you choose.
 - **Instant Open & Share**: View converted images in any installed gallery/viewer app or share them immediately after conversion.
+- **Native Android Navigation**: Built with Jetpack Navigation Compose with adaptive bottom navigation (phones) and navigation rail (tablets/landscape), plus full back-button support between Converter and Settings.
 - **Material 3 Light & Dark Themes**: Supports System, Light, and Dark appearance modes with an adaptive layout for phones, foldables, and tablets.
-- **Settings & About**: Dedicated Settings screen for theme appearance, storage info, and an About & Developer section.
+- **Settings & About**: Dedicated Settings screen for theme appearance and an About & Developer section.
 - **Clean & Self-Contained**: Works completely offline with no accounts, analytics, advertisements, or external servers.
 
 ## Technical Architecture
@@ -57,7 +58,8 @@ ImageConv performs real pixel decoding and format re-encoding rather than renami
   - `ImageFormatDetector` for binary header signature inspection
   - `ImageConverter` using Android `BitmapFactory`, `ImageDecoder` (API 28+ fallback), `ExifInterface`, and `Bitmap.compress`
   - `BmpCodec` pure-Kotlin encoder producing spec-compliant 24-bit BGR (`BITMAPINFOHEADER`) and 32-bit BGRA (`BITMAPV4HEADER`) Windows Bitmap files
-- **Storage**: Scoped Storage via `MediaStore` on Android 10+ (API 29+) and `Environment.DIRECTORY_PICTURES` with `MediaScannerConnection` + `FileProvider` on Android 8.0–9 (API 26–28)
+- **Navigation**: Jetpack Navigation Compose (`NavHost` + adaptive `NavigationBar` / `NavigationRail`)
+- **Gallery Export**: On-demand transfer via `MediaStore` on Android 10+ (API 29+) and `Environment.DIRECTORY_PICTURES` with `MediaScannerConnection` + `FileProvider` on Android 8.0–9 (API 26–28)
 - **Build System**: Gradle Kotlin DSL with Version Catalog (`gradle/libs.versions.toml`)
 
 ## Requirements
@@ -201,9 +203,9 @@ ImageConv is designed to operate completely offline with minimal permissions:
 
 - **100% On-Device Processing**: All image decoding, format conversion, and encoding happen locally on your Android device. ImageConv does not request `INTERNET` permission and never uploads or transmits your images anywhere.
 - **No Broad Media Read Permissions**: Image selection relies exclusively on the zero-permission Android Photo Picker (`PickVisualMedia`) and system file picker (`OpenDocument`). The app only accesses the specific file you explicitly choose.
-- **Storage Saving**:
-  - **Android 10+ (API 29+)**: Uses `MediaStore` Scoped Storage to save files into `Pictures/ImageConv` with **no runtime storage permissions required**.
-  - **Android 8.0–9 (API 26–28)**: Requests `WRITE_EXTERNAL_STORAGE` (scoped strictly via `android:maxSdkVersion="28"`) only when saving a converted image to `Pictures/ImageConv`.
+- **Gallery Transfer**:
+  - **Android 10+ (API 29+)**: Uses `MediaStore` to transfer photos to your Gallery when you tap **Save to Gallery**, with **no runtime storage permissions required**.
+  - **Android 8.0–9 (API 26–28)**: Requests `WRITE_EXTERNAL_STORAGE` (scoped strictly via `android:maxSdkVersion="28"`) only when you explicitly choose to transfer a photo to your Gallery.
 
 ## Troubleshooting
 
