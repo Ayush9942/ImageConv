@@ -5,19 +5,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -30,23 +33,14 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,19 +56,33 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.ToolkitExportHelper
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidAmbientBackground
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassIconButton
+import com.example.ui.glass.LiquidGlassTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Shared Liquid Glass scaffold used across all ImageConv toolkit screens.
+ * Captures scrolling tool content inside a [rememberLayerBackdrop] so the floating
+ * Liquid Glass Top App Bar and optional [floatingBottomOverlay] refract live content beneath them.
+ */
 @Composable
 fun ToolScaffold(
     title: String,
@@ -82,72 +90,70 @@ fun ToolScaffold(
     onNavigateBack: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     scrollable: Boolean = true,
+    topBarActions: (@Composable RowScope.() -> Unit)? = null,
+    bottomContentPadding: Dp = 24.dp,
+    floatingBottomOverlay: (@Composable BoxScope.(Backdrop) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("tool_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.navigate_back_cd)
-                        )
-                    }
-                },
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
+    val scrollBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .layerBackdrop(scrollBackdrop),
             contentAlignment = Alignment.TopCenter
         ) {
+            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
+
             val baseMod = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp)
                 .let { if (scrollable) it.verticalScroll(rememberScrollState()) else it }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 84.dp, bottom = bottomContentPadding)
 
             Column(
                 modifier = baseMod,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 content()
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
+
+        // Floating Liquid Glass Top App Bar refracting scrolling tool content
+        LiquidGlassTopBar(
+            title = title,
+            subtitle = subtitle,
+            backdrop = scrollBackdrop,
+            navigationIcon = {
+                LiquidGlassIconButton(
+                    onClick = onNavigateBack,
+                    backdrop = scrollBackdrop,
+                    modifier = Modifier.testTag("tool_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.navigate_back_cd),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            actions = topBarActions,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        floatingBottomOverlay?.invoke(this, scrollBackdrop)
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (floatingBottomOverlay != null) 88.dp else 16.dp)
+        )
     }
 }
 
@@ -156,18 +162,19 @@ fun ToolSectionCard(
     title: String? = null,
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
+    tone: GlassTone = GlassTone.Neutral,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 24.dp,
+        tone = tone,
+        blurRadius = 18.dp,
+        enableLens = true,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (title != null) {
@@ -176,16 +183,23 @@ fun ToolSectionCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (icon != null) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(6.dp)
+                                    .size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -201,16 +215,15 @@ fun ProcessingBanner(
     progress: Float? = null,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+        cornerRadius = 20.dp,
+        tone = GlassTone.Cobalt,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(14.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -226,7 +239,10 @@ fun ProcessingBanner(
                 if (progress != null) {
                     Text(
                         text = "${(progress.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -252,7 +268,7 @@ fun ProcessingBanner(
 }
 
 /**
- * Unified export card shared across all ImageConv v2.0 tools.
+ * Unified Liquid Glass export card shared across all ImageConv v2.0 tools.
  * Supports Gallery transfer (for images), Save to Folder (SAF CreateDocument),
  * Open, and Share for both single and batch outputs.
  */
@@ -357,18 +373,17 @@ fun UnifiedExportCard(
         }
     }
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("unified_export_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+        cornerRadius = 26.dp,
+        tone = GlassTone.Emerald,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -384,7 +399,7 @@ fun UnifiedExportCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = headline,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -401,12 +416,12 @@ fun UnifiedExportCard(
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
             ) {
                 Text(
                     text = sizeInfo,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -415,18 +430,11 @@ fun UnifiedExportCard(
             }
 
             if (allImages) {
-                Button(
+                LiquidGlassButton(
                     onClick = triggerGallerySave,
                     enabled = !savedToGallery && !savingGallery,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = if (savedToGallery) {
-                        ButtonDefaults.buttonColors(
-                            disabledContainerColor = MaterialTheme.colorScheme.tertiary,
-                            disabledContentColor = MaterialTheme.colorScheme.onTertiary
-                        )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
+                    tone = if (savedToGallery) GlassTone.Emerald else GlassTone.Cobalt,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -453,12 +461,14 @@ fun UnifiedExportCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (items.size == 1) {
-                    FilledTonalButton(
+                    LiquidGlassButton(
                         onClick = {
                             pendingDownloadItem = primaryItem
                             createDocumentLauncher.launch(primaryItem.fileName)
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        tone = GlassTone.Elevated,
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -470,14 +480,16 @@ fun UnifiedExportCard(
                     }
                 }
 
-                FilledTonalButton(
+                LiquidGlassButton(
                     onClick = {
                         val shared = ToolkitExportHelper.shareMultipleFiles(context, items)
                         if (!shared) {
                             scope.launch { snackbarHostState.showSnackbar("Unable to share files.") }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Elevated,
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -490,14 +502,15 @@ fun UnifiedExportCard(
             }
 
             if (items.size == 1) {
-                OutlinedButton(
+                LiquidGlassButton(
                     onClick = {
                         val opened = ToolkitExportHelper.openFile(context, primaryItem)
                         if (!opened) {
                             scope.launch { snackbarHostState.showSnackbar("No app available to open this file.") }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Neutral,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

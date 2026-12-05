@@ -1,12 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,14 +22,11 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +45,10 @@ import com.example.R
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.SelectedImageInfo
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassIconButton
+import com.example.ui.glass.isDarkGlassTheme
 import com.example.ui.theme.CheckerDarkA
 import com.example.ui.theme.CheckerDarkB
 import com.example.ui.theme.CheckerLightA
@@ -70,32 +66,21 @@ fun StudioPreviewCard(
     modifier: Modifier = Modifier
 ) {
     val showWhiteMattePreview = imageInfo.hasTransparency && !selectedOutputFormat.supportsTransparency
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkGlassTheme()
     val imageBitmap = remember(imageInfo.previewBitmap) {
         imageInfo.previewBitmap?.asImageBitmap()
     }
 
-    val borderColor by animateColorAsState(
-        targetValue = if (showWhiteMattePreview) {
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant
-        },
-        animationSpec = tween(220),
-        label = "previewBorder"
-    )
-
-    Surface(
+    LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("image_preview_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, borderColor)
+        cornerRadius = 26.dp,
+        tone = if (showWhiteMattePreview) GlassTone.Amber else GlassTone.Neutral,
+        elevatedShadow = true
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Top bar inside preview card: source format + quick replace/clear actions
+            // Top bar inside preview card: source format + glass quick replace/clear actions
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -110,12 +95,12 @@ fun StudioPreviewCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                     ) {
                         Text(
                             text = imageInfo.detectedFormat.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                                 .testTag("detected_format_badge")
@@ -132,50 +117,35 @@ fun StudioPreviewCard(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilledTonalIconButton(
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LiquidGlassIconButton(
                         onClick = onPickFromGallery,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("replace_gallery_button"),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
+                        modifier = Modifier.testTag("replace_gallery_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PhotoLibrary,
                             contentDescription = stringResource(R.string.pick_gallery),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                    FilledTonalIconButton(
+                    LiquidGlassIconButton(
                         onClick = onBrowseFiles,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("replace_files_button"),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
+                        modifier = Modifier.testTag("replace_files_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FolderOpen,
                             contentDescription = stringResource(R.string.browse_files),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                    FilledTonalIconButton(
+                    LiquidGlassIconButton(
                         onClick = onClearSelection,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("clear_image_button"),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
+                        modifier = Modifier.testTag("clear_image_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.clear_image),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -251,11 +221,11 @@ fun StudioPreviewCard(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(9.dp),
                     color = if (imageInfo.hasTransparency) {
-                        MaterialTheme.colorScheme.tertiaryContainer
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainer
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
                     }
                 ) {
                     Row(
@@ -268,7 +238,7 @@ fun StudioPreviewCard(
                             contentDescription = null,
                             modifier = Modifier.size(13.dp),
                             tint = if (imageInfo.hasTransparency) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
+                                MaterialTheme.colorScheme.tertiary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
@@ -279,7 +249,7 @@ fun StudioPreviewCard(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (imageInfo.hasTransparency) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
+                                MaterialTheme.colorScheme.tertiary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -564,8 +565,15 @@ fun ImageResizerScreen(onNavigateBack: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. IMAGE EDITOR (Interactive Crop, Rotate, Flip, Brightness, Contrast, Saturation, Filters)
+// 3. IMAGE EDITOR (Liquid Glass Floating Toolbar, Interactive Crop, Transform, Filters, Adjust)
 // ---------------------------------------------------------------------------
+private enum class ImageEditorTab(val label: String) {
+    TRANSFORM("Transform"),
+    FILTERS("Filters"),
+    ADJUST("Adjust"),
+    EXPORT("Export")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImageEditorScreen(onNavigateBack: () -> Unit) {
@@ -578,6 +586,7 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
     var editedPreview by remember { mutableStateOf<Bitmap?>(null) }
     var params by remember { mutableStateOf(ImageEditParams()) }
     var cropMode by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(ImageEditorTab.TRANSFORM) }
     var outputFormat by remember { mutableStateOf(OutputFormat.PNG) }
     var customName by remember { mutableStateOf("") }
     var processing by remember { mutableStateOf(false) }
@@ -615,6 +624,7 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
         selectedUri = uri
         params = ImageEditParams()
         cropMode = false
+        activeTab = ImageEditorTab.TRANSFORM
         exportResult = emptyList()
         errorMsg = null
         customName = "${ImageStorageRepository.stripExtension(ToolkitExportHelper.queryDisplayName(context, uri, "edited"))}_edited"
@@ -639,43 +649,107 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
         if (uri != null) loadImage(uri)
     }
 
+    val triggerRenderExport: () -> Unit = {
+        val uri = selectedUri
+        if (uri != null && !processing) {
+            cropMode = false
+            scope.launch {
+                processing = true
+                errorMsg = null
+                try {
+                    val item = withContext(Dispatchers.IO) {
+                        ToolkitExportHelper.clearExportsSubfolder(context, "editor")
+                        ImageToolkitEngine.exportEditedImage(context, uri, params, outputFormat, 94, customName)
+                    }
+                    exportResult = listOf(item)
+                } catch (e: Exception) {
+                    errorMsg = e.message ?: "Failed to render edited image."
+                } finally {
+                    processing = false
+                }
+            }
+        }
+    }
+
     ToolScaffold(
         title = "Image Editor",
         subtitle = "Crop, transform, adjust & filter",
         onNavigateBack = onNavigateBack,
-        snackbarHostState = snackbarHostState
+        snackbarHostState = snackbarHostState,
+        bottomContentPadding = if (selectedUri != null) 108.dp else 28.dp,
+        floatingBottomOverlay = if (selectedUri != null) {
+            { backdrop ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.example.ui.glass.LiquidGlassFloatingBar(
+                        backdrop = backdrop,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("editor_floating_toolbar")
+                    ) {
+                        ImageEditorTab.entries.forEach { tab ->
+                            com.example.ui.glass.LiquidGlassChip(
+                                selected = activeTab == tab,
+                                onClick = {
+                                    activeTab = tab
+                                    if (tab != ImageEditorTab.TRANSFORM) cropMode = false
+                                },
+                                label = tab.label,
+                                selectedTone = if (tab == ImageEditorTab.EXPORT) {
+                                    com.example.ui.glass.GlassTone.Amber
+                                } else {
+                                    com.example.ui.glass.GlassTone.Cobalt
+                                },
+                                backdrop = backdrop
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        }
     ) {
         ErrorBannerCard(message = errorMsg, onDismiss = { errorMsg = null })
 
         if (selectedUri == null) {
             ToolSectionCard(title = "Choose an Image to Edit", icon = Icons.Outlined.PhotoLibrary) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
+                    com.example.ui.glass.LiquidGlassButton(
                         onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        shape = RoundedCornerShape(14.dp),
+                        tone = com.example.ui.glass.GlassTone.Cobalt,
+                        cornerRadius = 16.dp,
                         modifier = Modifier.weight(1f).height(50.dp)
                     ) { Text("Gallery") }
-                    FilledTonalButton(
+                    com.example.ui.glass.LiquidGlassButton(
                         onClick = { filePicker.launch(arrayOf("image/*")) },
-                        shape = RoundedCornerShape(14.dp),
+                        tone = com.example.ui.glass.GlassTone.Elevated,
+                        cornerRadius = 16.dp,
                         modifier = Modifier.weight(1f).height(50.dp)
                     ) { Text("Files") }
                 }
             }
         } else {
-            // Live Preview + Optional Interactive Draggable Crop Frame
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            // Live Refractive Glass Preview Frame + Interactive Crop Overlay
+            com.example.ui.glass.LiquidGlassCard(
+                cornerRadius = 26.dp,
+                tone = com.example.ui.glass.GlassTone.Neutral,
+                elevatedShadow = true,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(270.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                            .height(276.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black.copy(alpha = 0.28f)),
                         contentAlignment = Alignment.Center
                     ) {
                         val bmp = editedPreview ?: basePreview
@@ -706,138 +780,168 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilterChip(
+                        com.example.ui.glass.LiquidGlassChip(
                             selected = cropMode,
-                            onClick = { cropMode = !cropMode },
-                            label = { Text(if (cropMode) "Done Cropping" else "Adjust Crop") }
+                            onClick = {
+                                cropMode = !cropMode
+                                if (cropMode) activeTab = ImageEditorTab.TRANSFORM
+                            },
+                            label = if (cropMode) "Done Crop" else "Crop Frame",
+                            selectedTone = com.example.ui.glass.GlassTone.Amber
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
+                            com.example.ui.glass.LiquidGlassButton(
                                 onClick = { params = ImageEditParams(); cropMode = false; exportResult = emptyList() },
-                                shape = RoundedCornerShape(12.dp)
+                                tone = com.example.ui.glass.GlassTone.Neutral,
+                                cornerRadius = 14.dp,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Reset")
+                                Text("Reset", style = MaterialTheme.typography.labelMedium)
                             }
-                            OutlinedButton(
+                            com.example.ui.glass.LiquidGlassButton(
                                 onClick = { galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                                shape = RoundedCornerShape(12.dp)
-                            ) { Text("Change") }
-                        }
-                    }
-                }
-            }
-
-            // Transform controls
-            ToolSectionCard(title = "Transform", icon = Icons.Outlined.Rotate90DegreesCw) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = { params = params.copy(rotationDegrees = (params.rotationDegrees + 90) % 360) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Outlined.Rotate90DegreesCw, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Rotate")
-                    }
-                    FilledTonalButton(
-                        onClick = { params = params.copy(flipHorizontal = !params.flipHorizontal) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Outlined.Flip, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Flip H")
-                    }
-                    FilledTonalButton(
-                        onClick = { params = params.copy(flipVertical = !params.flipVertical) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Flip V")
-                    }
-                }
-            }
-
-            // Filters
-            ToolSectionCard(title = "Filters", icon = Icons.Rounded.AutoFixHigh) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ImageFilterPreset.entries.forEach { preset ->
-                        FilterChip(
-                            selected = params.filter == preset,
-                            onClick = { params = params.copy(filter = preset) },
-                            label = { Text(preset.label) }
-                        )
-                    }
-                }
-            }
-
-            // Light & Color sliders
-            ToolSectionCard(title = "Adjustments", icon = Icons.Outlined.Tune) {
-                LabeledSlider("Brightness", params.brightness, -100f..100f, "${params.brightness.roundToInt()}") {
-                    params = params.copy(brightness = it)
-                }
-                LabeledSlider("Contrast", params.contrast, 0.5f..2.0f, String.format("%.2fx", params.contrast)) {
-                    params = params.copy(contrast = it)
-                }
-                LabeledSlider("Saturation", params.saturation, 0f..2.0f, String.format("%.2fx", params.saturation)) {
-                    params = params.copy(saturation = it)
-                }
-            }
-
-            // Export options
-            ToolSectionCard(title = "Export Settings") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP).forEach { fmt ->
-                        FilterChip(
-                            selected = outputFormat == fmt,
-                            onClick = { outputFormat = fmt },
-                            label = { Text(fmt.displayName) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = customName,
-                    onValueChange = { customName = it },
-                    label = { Text("Output filename") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Button(
-                onClick = {
-                    val uri = selectedUri ?: return@Button
-                    cropMode = false
-                    scope.launch {
-                        processing = true
-                        errorMsg = null
-                        try {
-                            val item = withContext(Dispatchers.IO) {
-                                ToolkitExportHelper.clearExportsSubfolder(context, "editor")
-                                ImageToolkitEngine.exportEditedImage(context, uri, params, outputFormat, 94, customName)
+                                tone = com.example.ui.glass.GlassTone.Neutral,
+                                cornerRadius = 14.dp,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text("Change", style = MaterialTheme.typography.labelMedium)
                             }
-                            exportResult = listOf(item)
-                        } catch (e: Exception) {
-                            errorMsg = e.message ?: "Failed to render edited image."
-                        } finally {
-                            processing = false
                         }
                     }
-                },
-                enabled = !processing,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(54.dp)
-            ) {
-                Icon(Icons.Rounded.Save, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Apply & Render Full Resolution")
+                }
+            }
+
+            // Smooth Animated Glass Editing Mode Panels
+            androidx.compose.animation.AnimatedContent(
+                targetState = activeTab,
+                label = "imageEditorModePanel"
+            ) { tab ->
+                when (tab) {
+                    ImageEditorTab.TRANSFORM -> {
+                        ToolSectionCard(title = "Crop & Transform", icon = Icons.Outlined.Rotate90DegreesCw) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.example.ui.glass.LiquidGlassButton(
+                                    onClick = { params = params.copy(rotationDegrees = (params.rotationDegrees + 90) % 360) },
+                                    tone = com.example.ui.glass.GlassTone.Elevated,
+                                    cornerRadius = 14.dp,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Outlined.Rotate90DegreesCw, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Rotate 90°", style = MaterialTheme.typography.labelMedium)
+                                }
+                                com.example.ui.glass.LiquidGlassButton(
+                                    onClick = { params = params.copy(flipHorizontal = !params.flipHorizontal) },
+                                    tone = if (params.flipHorizontal) com.example.ui.glass.GlassTone.Cobalt else com.example.ui.glass.GlassTone.Elevated,
+                                    cornerRadius = 14.dp,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Outlined.Flip, null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Flip H", style = MaterialTheme.typography.labelMedium)
+                                }
+                                com.example.ui.glass.LiquidGlassButton(
+                                    onClick = { params = params.copy(flipVertical = !params.flipVertical) },
+                                    tone = if (params.flipVertical) com.example.ui.glass.GlassTone.Cobalt else com.example.ui.glass.GlassTone.Elevated,
+                                    cornerRadius = 14.dp,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Flip V", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            Text(
+                                text = "Rotation: ${params.rotationDegrees}°  •  Toggle Crop Frame above to drag custom corners.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    ImageEditorTab.FILTERS -> {
+                        ToolSectionCard(title = "Studio Filters", icon = Icons.Rounded.AutoFixHigh) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ImageFilterPreset.entries.forEach { preset ->
+                                    com.example.ui.glass.LiquidGlassChip(
+                                        selected = params.filter == preset,
+                                        onClick = { params = params.copy(filter = preset) },
+                                        label = preset.label
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ImageEditorTab.ADJUST -> {
+                        ToolSectionCard(title = "Light & Color Adjustments", icon = Icons.Outlined.Tune) {
+                            LabeledSlider("Brightness", params.brightness, -100f..100f, "${params.brightness.roundToInt()}") {
+                                params = params.copy(brightness = it)
+                            }
+                            LabeledSlider("Contrast", params.contrast, 0.5f..2.0f, String.format("%.2fx", params.contrast)) {
+                                params = params.copy(contrast = it)
+                            }
+                            LabeledSlider("Saturation", params.saturation, 0f..2.0f, String.format("%.2fx", params.saturation)) {
+                                params = params.copy(saturation = it)
+                            }
+                        }
+                    }
+
+                    ImageEditorTab.EXPORT -> {
+                        ToolSectionCard(title = "Export Settings", icon = Icons.Rounded.Save) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP).forEach { fmt ->
+                                    com.example.ui.glass.LiquidGlassChip(
+                                        selected = outputFormat == fmt,
+                                        onClick = { outputFormat = fmt },
+                                        label = fmt.displayName
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = customName,
+                                onValueChange = { customName = it },
+                                label = { Text("Output filename") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            com.example.ui.glass.LiquidGlassButton(
+                                onClick = triggerRenderExport,
+                                enabled = !processing,
+                                tone = com.example.ui.glass.GlassTone.Cobalt,
+                                cornerRadius = 18.dp,
+                                modifier = Modifier.fillMaxWidth().height(54.dp)
+                            ) {
+                                Icon(Icons.Rounded.Save, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Apply & Render Full Resolution")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeTab != ImageEditorTab.EXPORT) {
+                com.example.ui.glass.LiquidGlassButton(
+                    onClick = triggerRenderExport,
+                    enabled = !processing,
+                    tone = com.example.ui.glass.GlassTone.Cobalt,
+                    cornerRadius = 18.dp,
+                    modifier = Modifier.fillMaxWidth().height(54.dp)
+                ) {
+                    Icon(Icons.Rounded.Save, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Apply & Render Full Resolution")
+                }
             }
 
             if (processing) ProcessingBanner("Applying edits at full resolution…")

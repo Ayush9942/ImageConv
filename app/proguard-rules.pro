@@ -33,5 +33,9 @@
 # ExifInterface
 -keep class androidx.exifinterface.media.ExifInterface { *; }
 
+# Kyant AndroidLiquidGlass (Backdrop)
+-dontwarn com.kyant.backdrop.**
+-dontwarn com.kyant.shapes.**
+
 # Keep AndroidX / Compose runtime essentials
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

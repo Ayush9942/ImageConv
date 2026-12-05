@@ -7,19 +7,20 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,28 +39,19 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -74,9 +66,17 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.ThemeMode
 import com.example.data.ToolkitExportHelper
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidAmbientBackground
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassIconButton
+import com.example.ui.glass.LiquidGlassTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.update.AppUpdateChecker
 import com.example.update.UpdateCheckState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,7 +84,6 @@ import kotlinx.coroutines.withContext
 private const val DEVELOPER_TELEGRAM_URL = "https://t.me/ayush9942"
 private const val DEVELOPER_GITHUB_URL = "https://github.com/ayush9942"
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     themeMode: ThemeMode,
@@ -111,54 +110,26 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(
-                            onClick = onNavigateBack,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("settings_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.navigate_back_cd)
-                            )
-                        }
-                    }
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            )
-        }
-    ) { innerPadding ->
+    val scrollBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .layerBackdrop(scrollBackdrop),
             contentAlignment = Alignment.TopCenter
         ) {
+            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 640.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 SettingsSectionHeader(text = stringResource(R.string.settings_appearance_section))
                 AppearanceSelectorCard(
@@ -192,10 +163,39 @@ fun SettingsScreen(
                     onTelegramClick = { handleOpenExternalLink(DEVELOPER_TELEGRAM_URL) },
                     onGitHubClick = { handleOpenExternalLink(DEVELOPER_GITHUB_URL) }
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
+
+        LiquidGlassTopBar(
+            title = stringResource(R.string.settings_title),
+            subtitle = stringResource(R.string.app_name),
+            backdrop = scrollBackdrop,
+            navigationIcon = if (showBackButton) {
+                {
+                    LiquidGlassIconButton(
+                        onClick = onNavigateBack,
+                        backdrop = scrollBackdrop,
+                        modifier = Modifier.testTag("settings_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.navigate_back_cd)
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 86.dp)
+        )
     }
 }
 
@@ -203,7 +203,7 @@ fun SettingsScreen(
 private fun SettingsSectionHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(horizontal = 4.dp)
     )
@@ -214,16 +214,14 @@ private fun AppearanceSelectorCard(
     selectedMode: ThemeMode,
     onModeSelected: (ThemeMode) -> Unit
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 24.dp,
+        tone = GlassTone.Neutral,
+        contentPadding = PaddingValues(12.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ThemeOptionTile(
@@ -265,30 +263,18 @@ private fun ThemeOptionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+    LiquidGlassCard(
+        modifier = modifier.heightIn(min = 60.dp),
+        cornerRadius = 16.dp,
+        tone = if (selected) GlassTone.Cobalt else GlassTone.Neutral,
+        blurRadius = 14.dp,
+        enableLens = selected,
+        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 8.dp),
+        onClick = onClick,
+        role = Role.RadioButton
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -304,7 +290,9 @@ private fun ThemeOptionTile(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                ),
                 color = if (selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
@@ -319,17 +307,15 @@ private fun ThemeOptionTile(
 private fun CacheManagementCard(
     onClearCache: () -> Unit
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 24.dp,
+        tone = GlassTone.Neutral,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -337,12 +323,12 @@ private fun CacheManagementCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.CleaningServices,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier
                             .padding(9.dp)
                             .size(20.dp)
@@ -361,15 +347,19 @@ private fun CacheManagementCard(
                     )
                 }
             }
-            FilledTonalButton(
+            LiquidGlassButton(
                 onClick = onClearCache,
-                shape = RoundedCornerShape(14.dp),
+                tone = GlassTone.Amber,
+                cornerRadius = 16.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("settings_clear_cache_button")
             ) {
-                Text(stringResource(R.string.settings_clear_cache_action))
+                Text(
+                    text = stringResource(R.string.settings_clear_cache_action),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                )
             }
         }
     }
@@ -385,29 +375,17 @@ private fun AppUpdatesCard(
     val isUpdateAvailable = updateState is UpdateCheckState.UpdateAvailable
     val isChecking = updateState is UpdateCheckState.Checking
 
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_updates_card"),
-        shape = RoundedCornerShape(22.dp),
-        color = if (isUpdateAvailable) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        border = BorderStroke(
-            width = if (isUpdateAvailable) 1.5.dp else 1.dp,
-            color = if (isUpdateAvailable) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        cornerRadius = 24.dp,
+        tone = if (isUpdateAvailable) GlassTone.Cobalt else GlassTone.Neutral,
+        elevatedShadow = isUpdateAvailable,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -419,7 +397,7 @@ private fun AppUpdatesCard(
                     color = if (isUpdateAvailable) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.secondaryContainer
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                     }
                 ) {
                     Icon(
@@ -432,7 +410,7 @@ private fun AppUpdatesCard(
                         tint = if (isUpdateAvailable) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                            MaterialTheme.colorScheme.primary
                         },
                         modifier = Modifier
                             .padding(9.dp)
@@ -476,13 +454,13 @@ private fun AppUpdatesCard(
             if (updateState is UpdateCheckState.UpdateAvailable) {
                 if (updateState.info.releaseNotes.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
                     ) {
                         Text(
                             text = updateState.info.releaseNotes,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -492,9 +470,10 @@ private fun AppUpdatesCard(
                     }
                 }
 
-                Button(
+                LiquidGlassButton(
                     onClick = { onOpenDownloadUrl(updateState.info.releasePageUrl) },
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Elevated,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -502,7 +481,10 @@ private fun AppUpdatesCard(
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text(stringResource(R.string.update_download_github_button))
+                    Text(
+                        text = stringResource(R.string.update_download_github_button),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
             }
 
@@ -510,10 +492,12 @@ private fun AppUpdatesCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalButton(
+                LiquidGlassButton(
                     onClick = onCheckForUpdates,
                     enabled = !isChecking,
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Cobalt,
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -528,9 +512,11 @@ private fun AppUpdatesCard(
                     Text(stringResource(R.string.update_check_button), maxLines = 1)
                 }
 
-                OutlinedButton(
+                LiquidGlassButton(
                     onClick = { onOpenDownloadUrl(AppUpdateChecker.GITHUB_RELEASES_PAGE_URL) },
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Neutral,
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -551,19 +537,17 @@ private fun AboutAndDeveloperCard(
     onTelegramClick: () -> Unit,
     onGitHubClick: () -> Unit
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("about_developer_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 26.dp,
+        tone = GlassTone.Neutral,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(20.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -573,8 +557,8 @@ private fun AboutAndDeveloperCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.size(68.dp)
                 ) {
                     Image(
@@ -605,14 +589,14 @@ private fun AboutAndDeveloperCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                     ) {
                         Text(
                             text = stringResource(R.string.about_version_format, versionName),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = JetBrainsMonoFontFamily
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .testTag("about_app_version")
@@ -634,7 +618,7 @@ private fun AboutAndDeveloperCard(
                 )
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -642,12 +626,12 @@ private fun AboutAndDeveloperCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Person,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(9.dp)
                             .size(20.dp)
@@ -690,31 +674,30 @@ private fun DeveloperContactRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .heightIn(min = 56.dp),
+        cornerRadius = 18.dp,
+        tone = GlassTone.Neutral,
+        blurRadius = 14.dp,
+        enableLens = false,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        onClick = onClick
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier
                         .padding(8.dp)
                         .size(18.dp)

@@ -7,7 +7,7 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,31 +16,31 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +67,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
@@ -78,15 +80,30 @@ import com.example.ui.components.ProcessingBanner
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassChip
+import com.example.ui.glass.LiquidGlassFloatingBar
+import com.example.ui.glass.LiquidGlassIconButton
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
+private enum class PdfEditTab(val label: String) {
+    TEXT("Text"),
+    SIGN("Sign"),
+    WATERMARK("Watermark")
+}
+
 /**
- * Interactive PDF Editor screen:
- * Add text overlays (tap preview to position), highlight annotations, hand-drawn signatures,
+ * Interactive Liquid Glass PDF Editor screen:
+ * Floating glass editing mode bar, glass page navigation capsule refracting the live PDF page,
+ * text overlays (tap preview to position), highlight annotations, hand-drawn signatures,
  * and single/all-page watermarks.
  */
 @Composable
@@ -100,19 +117,20 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
     var pageCount by remember { mutableIntStateOf(0) }
     var currentPage by remember { mutableIntStateOf(0) }
     var pageBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var activeTab by remember { mutableStateOf(PdfEditTab.TEXT) }
 
     // Text overlay
     var overlayText by remember { mutableStateOf("") }
     var textNormX by remember { mutableFloatStateOf(0.15f) }
     var textNormY by remember { mutableFloatStateOf(0.25f) }
     var textSize by remember { mutableFloatStateOf(18f) }
-    var textColorIdx by remember { mutableIntStateOf(0) } // 0=Navy, 1=Black, 2=Red, 3=Green
+    var textColorIdx by remember { mutableIntStateOf(0) }
 
     // Highlight annotation
     var addHighlight by remember { mutableStateOf(false) }
     var highlightY by remember { mutableFloatStateOf(0.40f) }
 
-    // Hand-drawn signature strokes (normalized 0..1 inside signature pad)
+    // Hand-drawn signature strokes
     val signatureStrokes = remember { mutableStateListOf<List<Offset>>() }
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var sigY by remember { mutableFloatStateOf(0.80f) }
@@ -165,13 +183,109 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
         "Green" to Triple(18, 125, 85)
     )
 
-    ToolScaffold("PDF Editor", "Text, annotations, signatures & watermarks", onNavigateBack, snackbar) {
+    val applyAndSavePdf: () -> Unit = {
+        val file = pdfFile
+        if (file != null && !processing) {
+            scope.launch {
+                processing = true; error = null
+                try {
+                    val sigBmp = if (signatureStrokes.isNotEmpty()) {
+                        renderSignatureToBitmap(signatureStrokes.toList())
+                    } else null
+
+                    val out = withContext(Dispatchers.IO) {
+                        try {
+                            PdfToolkitEngine.applyPdfEdits(
+                                context = context,
+                                pdfFile = file,
+                                spec = PdfEditOverlaySpec(
+                                    pageIndex = currentPage,
+                                    textContent = overlayText,
+                                    textNormX = textNormX,
+                                    textNormY = textNormY,
+                                    textSizePt = textSize,
+                                    textColorRgb = colorChoices[textColorIdx].second,
+                                    addHighlight = addHighlight,
+                                    highlightNormY = highlightY,
+                                    signatureBitmap = sigBmp,
+                                    sigNormY = sigY,
+                                    watermarkText = watermarkText,
+                                    watermarkAllPages = watermarkAllPages
+                                ),
+                                customName = customName
+                            )
+                        } finally {
+                            sigBmp?.takeIf { !it.isRecycled }?.recycle()
+                        }
+                    }
+                    results = listOf(out)
+                    val updatedBmp = withContext(Dispatchers.IO) {
+                        runCatching { PdfToolkitEngine.renderPageBitmap(out.file, currentPage, 900) }.getOrNull()
+                    }
+                    if (updatedBmp != null) {
+                        pageBitmap?.takeIf { !it.isRecycled }?.recycle()
+                        pageBitmap = updatedBmp
+                    }
+                } catch (e: Exception) {
+                    error = e.message ?: "Failed to apply PDF edits."
+                } finally { processing = false }
+            }
+        }
+    }
+
+    ToolScaffold(
+        title = "PDF Editor",
+        subtitle = "Text, annotations, signatures & watermarks",
+        onNavigateBack = onNavigateBack,
+        snackbarHostState = snackbar,
+        bottomContentPadding = if (pdfFile != null) 108.dp else 28.dp,
+        floatingBottomOverlay = if (pdfFile != null) {
+            { backdrop ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassFloatingBar(
+                        backdrop = backdrop,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("pdf_editor_floating_toolbar")
+                    ) {
+                        PdfEditTab.entries.forEach { tab ->
+                            LiquidGlassChip(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                label = tab.label,
+                                backdrop = backdrop
+                            )
+                        }
+                        LiquidGlassButton(
+                            onClick = applyAndSavePdf,
+                            enabled = !processing,
+                            tone = GlassTone.Amber,
+                            cornerRadius = 16.dp,
+                            backdrop = backdrop,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Save, contentDescription = "Apply PDF edits", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        }
+    ) {
         ErrorBannerCard(message = error, onDismiss = { error = null })
 
         ToolSectionCard(title = "Select PDF", icon = Icons.Outlined.PictureAsPdf) {
-            Button(
+            LiquidGlassButton(
                 onClick = { pdfPicker.launch(arrayOf("application/pdf")) },
-                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)
+                tone = GlassTone.Cobalt,
+                cornerRadius = 16.dp,
+                modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -180,217 +294,271 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
         }
 
         if (pdfFile != null) {
-            // Interactive Page Preview (tap to position text!)
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            // Interactive PDF Page Preview with Floating Glass Page Navigation Capsule
+            val pageBackdrop = rememberLayerBackdrop()
+            LiquidGlassCard(
+                cornerRadius = 26.dp,
+                tone = GlassTone.Neutral,
+                elevatedShadow = true,
+                contentPadding = PaddingValues(12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Page ${currentPage + 1} of $pageCount (tap page to place text)", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { if (currentPage > 0) currentPage-- },
-                                enabled = currentPage > 0, shape = RoundedCornerShape(10.dp)
-                            ) { Text("Prev") }
-                            OutlinedButton(
-                                onClick = { if (currentPage < pageCount - 1) currentPage++ },
-                                enabled = currentPage < pageCount - 1, shape = RoundedCornerShape(10.dp)
-                            ) { Text("Next") }
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Tap anywhere on the page to position text",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(270.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .pointerInput(Unit) {
-                                detectTapGestures { offset ->
-                                    textNormX = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.85f)
-                                    textNormY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
-                                }
-                            },
+                            .height(290.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        pageBitmap?.let { bmp ->
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "PDF page preview",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(pageBackdrop)
+                                .pointerInput(Unit) {
+                                    detectTapGestures { offset ->
+                                        textNormX = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.85f)
+                                        textNormY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            pageBitmap?.let { bmp ->
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "PDF page preview",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Canvas(Modifier.fillMaxSize()) {
+                                if (addHighlight) {
+                                    drawRect(
+                                        color = Color(0x55FFE040),
+                                        topLeft = Offset(0.12f * size.width, highlightY * size.height),
+                                        size = androidx.compose.ui.geometry.Size(0.55f * size.width, 0.05f * size.height)
+                                    )
+                                }
+                                if (overlayText.isNotBlank()) {
+                                    drawCircle(
+                                        color = Color(0xFF1D4ED8),
+                                        radius = 7.dp.toPx(),
+                                        center = Offset(textNormX * size.width, textNormY * size.height)
+                                    )
+                                    drawCircle(
+                                        color = Color.White,
+                                        radius = 3.dp.toPx(),
+                                        center = Offset(textNormX * size.width, textNormY * size.height)
+                                    )
+                                }
+                            }
                         }
-                        // Live marker showing where text/highlight will land
-                        Canvas(Modifier.fillMaxSize()) {
+
+                        // Floating Glass Page Switcher refracting the PDF page behind it
+                        LiquidGlassFloatingBar(
+                            backdrop = pageBackdrop,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp)
+                        ) {
+                            LiquidGlassIconButton(
+                                onClick = { if (currentPage > 0) currentPage-- },
+                                enabled = currentPage > 0,
+                                backdrop = pageBackdrop
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Previous page",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = "Page ${currentPage + 1} / $pageCount",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            )
+                            LiquidGlassIconButton(
+                                onClick = { if (currentPage < pageCount - 1) currentPage++ },
+                                enabled = currentPage < pageCount - 1,
+                                backdrop = pageBackdrop
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Next page",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Smooth Animated Glass Editing Mode Panel
+            AnimatedContent(
+                targetState = activeTab,
+                label = "pdfEditorPanel"
+            ) { tab ->
+                when (tab) {
+                    PdfEditTab.TEXT -> {
+                        ToolSectionCard(title = "Text & Highlight Annotation", icon = Icons.Outlined.TextFields) {
+                            OutlinedTextField(
+                                value = overlayText,
+                                onValueChange = { overlayText = it },
+                                label = { Text("Text to add on page ${currentPage + 1}") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                colorChoices.forEachIndexed { idx, (lbl, _) ->
+                                    LiquidGlassChip(
+                                        selected = textColorIdx == idx,
+                                        onClick = { textColorIdx = idx },
+                                        label = lbl,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            Text("Font Size: ${textSize.roundToInt()} pt", style = MaterialTheme.typography.labelSmall)
+                            Slider(value = textSize, onValueChange = { textSize = it }, valueRange = 10f..44f)
+
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Add yellow highlight annotation", style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = addHighlight, onCheckedChange = { addHighlight = it })
+                            }
                             if (addHighlight) {
-                                drawRect(
-                                    color = Color(0x55FFE040),
-                                    topLeft = Offset(0.12f * size.width, highlightY * size.height),
-                                    size = androidx.compose.ui.geometry.Size(0.55f * size.width, 0.05f * size.height)
-                                )
-                            }
-                            if (overlayText.isNotBlank()) {
-                                drawCircle(
-                                    color = Color(0xFF1D4ED8),
-                                    radius = 6.dp.toPx(),
-                                    center = Offset(textNormX * size.width, textNormY * size.height)
-                                )
+                                Text("Highlight vertical position", style = MaterialTheme.typography.labelSmall)
+                                Slider(value = highlightY, onValueChange = { highlightY = it }, valueRange = 0.08f..0.90f)
                             }
                         }
                     }
-                }
-            }
 
-            // Text & Highlight Section
-            ToolSectionCard(title = "Text & Highlight Annotation", icon = Icons.Outlined.TextFields) {
-                OutlinedTextField(
-                    value = overlayText, onValueChange = { overlayText = it },
-                    label = { Text("Text to add on page ${currentPage + 1}") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    colorChoices.forEachIndexed { idx, (lbl, _) ->
-                        FilterChip(selected = textColorIdx == idx, onClick = { textColorIdx = idx }, label = { Text(lbl) })
-                    }
-                }
-                Text("Font Size: ${textSize.roundToInt()} pt", style = MaterialTheme.typography.labelSmall)
-                Slider(value = textSize, onValueChange = { textSize = it }, valueRange = 10f..44f)
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Add yellow highlight annotation", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = addHighlight, onCheckedChange = { addHighlight = it })
-                }
-                if (addHighlight) {
-                    Text("Highlight vertical position", style = MaterialTheme.typography.labelSmall)
-                    Slider(value = highlightY, onValueChange = { highlightY = it }, valueRange = 0.08f..0.90f)
-                }
-            }
-
-            // Signature Pad Section
-            ToolSectionCard(title = "Signature Stamp", icon = Icons.Outlined.Draw) {
-                Text("Draw your signature below to stamp onto page ${currentPage + 1}:", style = MaterialTheme.typography.bodySmall)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(130.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { pos ->
-                                    currentStroke = listOf(Offset(pos.x / size.width, pos.y / size.height))
-                                },
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    val p = change.position
-                                    currentStroke = currentStroke + Offset(
-                                        (p.x / size.width).coerceIn(0f, 1f),
-                                        (p.y / size.height).coerceIn(0f, 1f)
-                                    )
-                                },
-                                onDragEnd = {
-                                    if (currentStroke.size > 1) signatureStrokes.add(currentStroke)
-                                    currentStroke = emptyList()
-                                }
+                    PdfEditTab.SIGN -> {
+                        ToolSectionCard(title = "Signature Stamp", icon = Icons.Outlined.Draw) {
+                            Text(
+                                "Draw your signature below to stamp onto page ${currentPage + 1}:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val allStrokes = signatureStrokes + listOfNotNull(currentStroke.takeIf { it.size > 1 })
-                        allStrokes.forEach { pts ->
-                            val path = Path().apply {
-                                moveTo(pts.first().x * size.width, pts.first().y * size.height)
-                                pts.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
-                            }
-                            drawPath(
-                                path = path,
-                                color = Color(0xFF0F2167),
-                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                            )
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Vertical placement", style = MaterialTheme.typography.labelSmall)
-                    OutlinedButton(onClick = { signatureStrokes.clear(); currentStroke = emptyList() }) {
-                        Text("Clear Signature")
-                    }
-                }
-                Slider(value = sigY, onValueChange = { sigY = it }, valueRange = 0.10f..0.92f)
-            }
-
-            // Watermark Section
-            ToolSectionCard(title = "Watermark", icon = Icons.Outlined.WaterDrop) {
-                OutlinedTextField(
-                    value = watermarkText, onValueChange = { watermarkText = it },
-                    label = { Text("Watermark text (e.g. CONFIDENTIAL)") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Apply watermark to all pages", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = watermarkAllPages, onCheckedChange = { watermarkAllPages = it })
-                }
-                OutlinedTextField(
-                    value = customName, onValueChange = { customName = it },
-                    label = { Text("Output filename") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Button(
-                onClick = {
-                    val file = pdfFile ?: return@Button
-                    scope.launch {
-                        processing = true; error = null
-                        try {
-                            val sigBmp = if (signatureStrokes.isNotEmpty()) {
-                                renderSignatureToBitmap(signatureStrokes.toList())
-                            } else null
-
-                            val out = withContext(Dispatchers.IO) {
-                                try {
-                                    PdfToolkitEngine.applyPdfEdits(
-                                        context = context,
-                                        pdfFile = file,
-                                        spec = PdfEditOverlaySpec(
-                                            pageIndex = currentPage,
-                                            textContent = overlayText,
-                                            textNormX = textNormX,
-                                            textNormY = textNormY,
-                                            textSizePt = textSize,
-                                            textColorRgb = colorChoices[textColorIdx].second,
-                                            addHighlight = addHighlight,
-                                            highlightNormY = highlightY,
-                                            signatureBitmap = sigBmp,
-                                            sigNormY = sigY,
-                                            watermarkText = watermarkText,
-                                            watermarkAllPages = watermarkAllPages
-                                        ),
-                                        customName = customName
-                                    )
-                                } finally {
-                                    sigBmp?.takeIf { !it.isRecycled }?.recycle()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(140.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White)
+                                    .pointerInput(Unit) {
+                                        detectDragGestures(
+                                            onDragStart = { pos ->
+                                                currentStroke = listOf(Offset(pos.x / size.width, pos.y / size.height))
+                                            },
+                                            onDrag = { change, _ ->
+                                                change.consume()
+                                                val p = change.position
+                                                currentStroke = currentStroke + Offset(
+                                                    (p.x / size.width).coerceIn(0f, 1f),
+                                                    (p.y / size.height).coerceIn(0f, 1f)
+                                                )
+                                            },
+                                            onDragEnd = {
+                                                if (currentStroke.size > 1) signatureStrokes.add(currentStroke)
+                                                currentStroke = emptyList()
+                                            }
+                                        )
+                                    }
+                            ) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val allStrokes = signatureStrokes + listOfNotNull(currentStroke.takeIf { it.size > 1 })
+                                    allStrokes.forEach { pts ->
+                                        val path = Path().apply {
+                                            moveTo(pts.first().x * size.width, pts.first().y * size.height)
+                                            pts.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                                        }
+                                        drawPath(
+                                            path = path,
+                                            color = Color(0xFF0F2167),
+                                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                        )
+                                    }
                                 }
                             }
-                            results = listOf(out)
-                            // Refresh live preview from edited output
-                            val updatedBmp = withContext(Dispatchers.IO) {
-                                runCatching { PdfToolkitEngine.renderPageBitmap(out.file, currentPage, 900) }.getOrNull()
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Vertical placement", style = MaterialTheme.typography.labelSmall)
+                                LiquidGlassButton(
+                                    onClick = { signatureStrokes.clear(); currentStroke = emptyList() },
+                                    tone = GlassTone.Neutral,
+                                    cornerRadius = 14.dp,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text("Clear Signature", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
-                            if (updatedBmp != null) {
-                                pageBitmap?.takeIf { !it.isRecycled }?.recycle()
-                                pageBitmap = updatedBmp
-                            }
-                        } catch (e: Exception) {
-                            error = e.message ?: "Failed to apply PDF edits."
-                        } finally { processing = false }
+                            Slider(value = sigY, onValueChange = { sigY = it }, valueRange = 0.10f..0.92f)
+                        }
                     }
-                },
-                enabled = !processing, shape = RoundedCornerShape(16.dp),
+
+                    PdfEditTab.WATERMARK -> {
+                        ToolSectionCard(title = "Watermark & Output", icon = Icons.Outlined.WaterDrop) {
+                            OutlinedTextField(
+                                value = watermarkText,
+                                onValueChange = { watermarkText = it },
+                                label = { Text("Watermark text (e.g. CONFIDENTIAL)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Apply watermark to all pages", style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = watermarkAllPages, onCheckedChange = { watermarkAllPages = it })
+                            }
+                            OutlinedTextField(
+                                value = customName,
+                                onValueChange = { customName = it },
+                                label = { Text("Output filename") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            LiquidGlassButton(
+                onClick = applyAndSavePdf,
+                enabled = !processing,
+                tone = GlassTone.Cobalt,
+                cornerRadius = 18.dp,
                 modifier = Modifier.fillMaxWidth().height(54.dp)
-            ) { Text("Apply Edits & Save PDF") }
+            ) {
+                Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Apply Edits & Save PDF")
+            }
         }
 
         if (processing) ProcessingBanner("Applying edits to PDF…")

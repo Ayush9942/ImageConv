@@ -13,22 +13,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -36,28 +36,20 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -78,10 +70,16 @@ import com.example.ui.components.OutputFileNameCard
 import com.example.ui.components.OutputFormatSelectorCard
 import com.example.ui.components.QualitySliderCard
 import com.example.ui.components.StudioPreviewCard
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidAmbientBackground
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassIconButton
+import com.example.ui.glass.LiquidGlassTopBar
 import com.example.viewmodel.PixelConvertViewModel
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PixelConvertScreen(
     viewModel: PixelConvertViewModel,
@@ -94,7 +92,6 @@ fun PixelConvertScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Native Back gesture returns from the active conversion workbench back to the image picker home
     BackHandler(enabled = uiState.selectedImage != null) {
         viewModel.clearSelection()
     }
@@ -115,7 +112,6 @@ fun PixelConvertScreen(
         }
     }
 
-    // Only requested on Android 8.0–9 (API 26–28) when user explicitly taps "Save to Gallery"
     val legacyWritePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -153,32 +149,21 @@ fun PixelConvertScreen(
     val openTitle = stringResource(R.string.open_chooser_title)
     val shareTitle = stringResource(R.string.share_chooser_title)
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            PixelConvertTopBar(
-                hasSelectedImage = uiState.selectedImage != null,
-                themeMode = uiState.themeMode,
-                onBackClick = {
-                    if (uiState.selectedImage != null) {
-                        viewModel.clearSelection()
-                    } else {
-                        onNavigateBack()
-                    }
-                },
-                onCycleTheme = viewModel::onCycleThemeMode,
-                onOpenSettings = onOpenSettings
-            )
-        }
-    ) { innerPadding ->
+    val themeIcon = when (uiState.themeMode) {
+        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+        ThemeMode.DARK -> Icons.Outlined.DarkMode
+    }
+
+    val scrollBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .layerBackdrop(scrollBackdrop)
         ) {
+            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
             val isExpanded = maxWidth >= 720.dp
 
             Box(
@@ -192,7 +177,9 @@ fun PixelConvertScreen(
                         .fillMaxSize()
                         .widthIn(max = maxContentWidth)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     ErrorBannerCard(
@@ -233,87 +220,69 @@ fun PixelConvertScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
         }
-    }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PixelConvertTopBar(
-    hasSelectedImage: Boolean,
-    themeMode: ThemeMode,
-    onBackClick: () -> Unit,
-    onCycleTheme: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    val themeIcon = when (themeMode) {
-        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
-        ThemeMode.LIGHT -> Icons.Outlined.LightMode
-        ThemeMode.DARK -> Icons.Outlined.DarkMode
-    }
+        LiquidGlassTopBar(
+            title = if (uiState.selectedImage != null) stringResource(R.string.app_subtitle) else stringResource(R.string.app_name),
+            subtitle = stringResource(R.string.app_subtitle),
+            backdrop = scrollBackdrop,
+            navigationIcon = {
+                LiquidGlassIconButton(
+                    onClick = {
+                        if (uiState.selectedImage != null) {
+                            viewModel.clearSelection()
+                        } else {
+                            onNavigateBack()
+                        }
+                    },
+                    backdrop = scrollBackdrop,
+                    modifier = Modifier.testTag("converter_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.navigate_back_cd),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            actions = {
+                LiquidGlassIconButton(
+                    onClick = viewModel::onCycleThemeMode,
+                    backdrop = scrollBackdrop,
+                    modifier = Modifier.testTag("theme_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = themeIcon,
+                        contentDescription = stringResource(R.string.theme_toggle_cd),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                LiquidGlassIconButton(
+                    onClick = onOpenSettings,
+                    backdrop = scrollBackdrop,
+                    modifier = Modifier.testTag("settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = stringResource(R.string.settings_cd),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
-    CenterAlignedTopAppBar(
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
-        ),
-        navigationIcon = {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("converter_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.navigate_back_cd),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        },
-        title = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (hasSelectedImage) stringResource(R.string.app_subtitle) else stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = stringResource(R.string.app_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        actions = {
-            IconButton(
-                onClick = onCycleTheme,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("theme_toggle_button")
-            ) {
-                Icon(
-                    imageVector = themeIcon,
-                    contentDescription = stringResource(R.string.theme_toggle_cd),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = stringResource(R.string.settings_cd),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-    )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+        )
+    }
 }
 
 @Composable
@@ -436,15 +405,14 @@ private fun WorkbenchContent(
 
 @Composable
 private fun LoadingImagePlaceholder() {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest
+        cornerRadius = 26.dp,
+        tone = GlassTone.Neutral,
+        contentPadding = PaddingValues(vertical = 48.dp, horizontal = 20.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 48.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {

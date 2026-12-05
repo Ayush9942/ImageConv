@@ -155,6 +155,7 @@ dependencies {
   implementation(libs.mlkit.text.recognition)
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidsvg)
+  implementation(libs.backdrop)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

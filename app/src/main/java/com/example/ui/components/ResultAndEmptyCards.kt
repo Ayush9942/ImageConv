@@ -7,13 +7,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,15 +34,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +59,9 @@ import com.example.data.ConversionResult
 import com.example.data.ConversionStage
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlin.math.roundToInt
 
@@ -77,11 +76,11 @@ fun EmptyStudioCard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 1.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        LiquidGlassCard(
+            cornerRadius = 28.dp,
+            tone = GlassTone.Neutral,
+            elevatedShadow = true,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Box(
@@ -98,7 +97,7 @@ fun EmptyStudioCard(
                     )
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(14.dp)
@@ -142,9 +141,10 @@ fun EmptyStudioCard(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Button(
+                    LiquidGlassButton(
                         onClick = onPickFromGallery,
-                        shape = RoundedCornerShape(16.dp),
+                        tone = GlassTone.Cobalt,
+                        cornerRadius = 18.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
@@ -158,13 +158,14 @@ fun EmptyStudioCard(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.pick_gallery),
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
 
-                    FilledTonalButton(
+                    LiquidGlassButton(
                         onClick = onBrowseFiles,
-                        shape = RoundedCornerShape(16.dp),
+                        tone = GlassTone.Elevated,
+                        cornerRadius = 18.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
@@ -185,15 +186,14 @@ fun EmptyStudioCard(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        LiquidGlassCard(
+            cornerRadius = 24.dp,
+            tone = GlassTone.Neutral,
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -209,13 +209,12 @@ fun EmptyStudioCard(
                     OutputFormat.entries.forEach { format ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                         ) {
                             Text(
                                 text = format.displayName,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -243,18 +242,17 @@ fun ConversionProgressCard(
         label = "conversionProgress"
     )
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("conversion_progress_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+        cornerRadius = 22.dp,
+        tone = GlassTone.Cobalt,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -269,7 +267,10 @@ fun ConversionProgressCard(
                 )
                 Text(
                     text = "${(animatedProgress * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -295,18 +296,17 @@ fun ConversionResultCard(
 ) {
     val sizeSummary = buildSizeComparison(result.sourceSizeBytes, result.outputSizeBytes)
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("conversion_result_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+        cornerRadius = 26.dp,
+        tone = GlassTone.Emerald,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -324,7 +324,7 @@ fun ConversionResultCard(
                         text = stringResource(
                             if (result.savedToGallery) R.string.saved_to_gallery_title else R.string.conversion_complete
                         ),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -339,7 +339,7 @@ fun ConversionResultCard(
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.tertiary
                 ) {
                     Text(
@@ -353,7 +353,7 @@ fun ConversionResultCard(
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
             ) {
                 Column(
                     modifier = Modifier
@@ -363,7 +363,7 @@ fun ConversionResultCard(
                 ) {
                     Text(
                         text = "${result.dimensionsLabel}  •  $sizeSummary",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -376,22 +376,11 @@ fun ConversionResultCard(
                 }
             }
 
-            // Explicit option to transfer converted photo directly to device Gallery
-            Button(
+            LiquidGlassButton(
                 onClick = onTransferToGallery,
                 enabled = !result.savedToGallery && !result.isSavingToGallery,
-                shape = RoundedCornerShape(14.dp),
-                colors = if (result.savedToGallery) {
-                    ButtonDefaults.buttonColors(
-                        disabledContainerColor = MaterialTheme.colorScheme.tertiary,
-                        disabledContentColor = MaterialTheme.colorScheme.onTertiary
-                    )
-                } else {
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                },
+                tone = if (result.savedToGallery) GlassTone.Emerald else GlassTone.Cobalt,
+                cornerRadius = 16.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -431,9 +420,10 @@ fun ConversionResultCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FilledTonalButton(
+                LiquidGlassButton(
                     onClick = { onOpenImage(result) },
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Elevated,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
@@ -448,9 +438,10 @@ fun ConversionResultCard(
                     Text(text = stringResource(R.string.open_image))
                 }
 
-                FilledTonalButton(
+                LiquidGlassButton(
                     onClick = { onShareImage(result) },
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Elevated,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
@@ -466,9 +457,10 @@ fun ConversionResultCard(
                 }
             }
 
-            OutlinedButton(
+            LiquidGlassButton(
                 onClick = onConvertAnother,
-                shape = RoundedCornerShape(14.dp),
+                tone = GlassTone.Neutral,
+                cornerRadius = 16.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -498,18 +490,16 @@ fun ErrorBannerCard(
         exit = fadeOut() + shrinkVertically(),
         modifier = modifier
     ) {
-        Surface(
+        LiquidGlassCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("error_banner_card"),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.errorContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+            cornerRadius = 20.dp,
+            tone = GlassTone.Error,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {

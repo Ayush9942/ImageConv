@@ -1,21 +1,26 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -40,13 +45,12 @@ import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MergeType
-import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
@@ -54,19 +58,14 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,15 +81,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ThemeMode
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidAmbientBackground
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassIconButton
+import com.example.ui.glass.LiquidGlassTopBar
 import com.example.update.AppUpdateChecker
 import com.example.update.AppUpdateInfo
 import com.example.update.UpdateCheckState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 const val ROUTE_TOOLS = "tools_hub"
 const val ROUTE_SETTINGS = "settings"
@@ -354,7 +360,6 @@ private val ALL_TOOLS = listOf(
     )
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolsHubScreen(
     themeMode: ThemeMode,
@@ -384,66 +389,17 @@ fun ToolsHubScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                navigationIcon = {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .size(36.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_imageconv_logo),
-                            contentDescription = stringResource(R.string.app_logo_cd),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                },
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.app_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onCycleTheme,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("hub_theme_toggle_button")
-                    ) {
-                        Icon(
-                            imageVector = themeIcon,
-                            contentDescription = stringResource(R.string.theme_toggle_cd),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
+    // Live scroll backdrop so the floating Liquid Glass Top Bar refracts scrolling cards
+    val scrollBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .layerBackdrop(scrollBackdrop)
         ) {
+            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
+
             val columns = when {
                 maxWidth >= 900.dp -> 4
                 maxWidth >= 600.dp -> 3
@@ -459,49 +415,85 @@ fun ToolsHubScreen(
                         .fillMaxSize()
                         .widthIn(max = 1040.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    // Show Update Available Banner when a newer GitHub release is detected
                     val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
-                    if (availableUpdate != null && !updateBannerDismissed) {
-                        UpdateAvailableBanner(
-                            info = availableUpdate,
-                            onUpdateClick = {
-                                AppUpdateChecker.openGitHubDownloadPage(context, availableUpdate.releasePageUrl)
+                    AnimatedVisibility(
+                        visible = availableUpdate != null && !updateBannerDismissed,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        if (availableUpdate != null) {
+                            UpdateAvailableBanner(
+                                info = availableUpdate,
+                                onUpdateClick = {
+                                    AppUpdateChecker.openGitHubDownloadPage(
+                                        context,
+                                        availableUpdate.releasePageUrl
+                                    )
+                                },
+                                onDismiss = onDismissUpdateBanner
+                            )
+                        }
+                    }
+
+                    // Liquid Glass Search Bar
+                    LiquidGlassCard(
+                        cornerRadius = 22.dp,
+                        tone = GlassTone.Neutral,
+                        blurRadius = 20.dp,
+                        enableLens = true,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = "Search 25 image, PDF & scan tools…",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             },
-                            onDismiss = onDismissUpdateBanner
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Clear,
+                                            contentDescription = "Clear search"
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tools_search_field")
                         )
                     }
 
-                    // Search bar
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search 25 image, PDF & scan tools…") },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.Search, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Outlined.Clear, contentDescription = "Clear search")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tools_search_field")
-                    )
-
-                    // Featured Hero Quick-Launch cards when not actively searching
-                    if (searchQuery.isBlank()) {
+                    // Featured Hero Quick-Launch Glass Cards
+                    AnimatedVisibility(
+                        visible = searchQuery.isBlank(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         FeaturedActionBanner(
                             onOpenConverter = { onOpenTool(ROUTE_TOOL_CONVERTER) },
                             onOpenScanner = { onOpenTool(ROUTE_TOOL_SCANNER) }
@@ -509,22 +501,21 @@ fun ToolsHubScreen(
                     }
 
                     if (filteredTools.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        LiquidGlassCard(
+                            cornerRadius = 24.dp,
+                            tone = GlassTone.Neutral,
+                            contentPadding = PaddingValues(28.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(28.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = "No matching tools",
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "Try searching for JPG, PDF, OCR, Scan, Compress, or SVG.",
@@ -552,11 +543,46 @@ fun ToolsHubScreen(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }
+
+        // Floating Liquid Glass Top App Bar refracting live scrolling cards underneath
+        LiquidGlassTopBar(
+            title = stringResource(R.string.app_name),
+            subtitle = stringResource(R.string.app_subtitle),
+            backdrop = scrollBackdrop,
+            navigationIcon = {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_imageconv_logo),
+                        contentDescription = stringResource(R.string.app_logo_cd),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            },
+            actions = {
+                LiquidGlassIconButton(
+                    onClick = onCycleTheme,
+                    backdrop = scrollBackdrop,
+                    modifier = Modifier.testTag("hub_theme_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = themeIcon,
+                        contentDescription = stringResource(R.string.theme_toggle_cd),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
@@ -566,18 +592,17 @@ private fun UpdateAvailableBanner(
     onUpdateClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hub_update_banner"),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        cornerRadius = 24.dp,
+        tone = GlassTone.Cobalt,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -585,7 +610,7 @@ private fun UpdateAvailableBanner(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(13.dp),
                     color = MaterialTheme.colorScheme.primary
                 ) {
                     Icon(
@@ -626,12 +651,17 @@ private fun UpdateAvailableBanner(
                     Text(stringResource(R.string.update_dismiss_later))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Button(
+                LiquidGlassButton(
                     onClick = onUpdateClick,
-                    shape = RoundedCornerShape(12.dp),
+                    tone = GlassTone.Elevated,
+                    cornerRadius = 14.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     modifier = Modifier.testTag("hub_update_now_button")
                 ) {
-                    Text(stringResource(R.string.update_now_button))
+                    Text(
+                        text = stringResource(R.string.update_now_button),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
             }
         }
@@ -651,7 +681,7 @@ private fun FeaturedActionBanner(
             title = "Format Converter",
             caption = "JPG ↔ PNG • WEBP • BMP",
             icon = Icons.AutoMirrored.Rounded.CompareArrows,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            tone = GlassTone.Cobalt,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             onClick = onOpenConverter,
             modifier = Modifier
@@ -662,8 +692,8 @@ private fun FeaturedActionBanner(
             title = "Document Scanner",
             caption = "Auto-crop & enhance PDF",
             icon = Icons.Outlined.DocumentScanner,
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            tone = GlassTone.Amber,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             onClick = onOpenScanner,
             modifier = Modifier
                 .weight(1f)
@@ -677,66 +707,61 @@ private fun HeroQuickCard(
     title: String,
     caption: String,
     icon: ImageVector,
-    containerColor: Color,
+    tone: GlassTone,
     contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 112.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor
+    LiquidGlassCard(
+        modifier = modifier.heightIn(min = 118.dp),
+        cornerRadius = 24.dp,
+        tone = tone,
+        blurRadius = 20.dp,
+        enableLens = true,
+        elevatedShadow = true,
+        contentPadding = PaddingValues(15.dp),
+        onClick = onClick
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = contentColor.copy(alpha = 0.16f)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = contentColor.copy(alpha = 0.14f)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .size(20.dp)
-                    )
-                }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = contentColor.copy(alpha = 0.75f),
-                    modifier = Modifier.size(18.dp)
+                    tint = contentColor,
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .size(20.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.8f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = contentColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(18.dp)
             )
         }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.bodySmall,
+            color = contentColor.copy(alpha = 0.82f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -748,16 +773,16 @@ private fun ToolCategorySection(
     onOpenTool: (String) -> Unit
 ) {
     val accentBg = when (category) {
-        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primaryContainer
-        ToolCategory.SCANNER -> MaterialTheme.colorScheme.tertiaryContainer
-        ToolCategory.PDF -> MaterialTheme.colorScheme.secondaryContainer
-        ToolCategory.MORE -> MaterialTheme.colorScheme.surfaceContainerHigh
+        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.20f)
+        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
     }
     val accentTint = when (category) {
-        ToolCategory.IMAGE -> MaterialTheme.colorScheme.onPrimaryContainer
-        ToolCategory.SCANNER -> MaterialTheme.colorScheme.onTertiaryContainer
-        ToolCategory.PDF -> MaterialTheme.colorScheme.onSecondaryContainer
-        ToolCategory.MORE -> MaterialTheme.colorScheme.primary
+        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary
+        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary
+        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary
+        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -770,14 +795,20 @@ private fun ToolCategorySection(
         ) {
             Text(
                 text = category.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = "${tools.size} ${if (tools.size == 1) "tool" else "tools"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accentBg
+            ) {
+                Text(
+                    text = "${tools.size} ${if (tools.size == 1) "tool" else "tools"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentTint,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
 
         val rows = tools.chunked(columns)
@@ -811,51 +842,46 @@ private fun ToolTileCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = modifier
-            .heightIn(min = 104.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 108.dp)
             .testTag("tool_card_${tool.route}"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 22.dp,
+        tone = GlassTone.Neutral,
+        blurRadius = 16.dp,
+        enableLens = false,
+        contentPadding = PaddingValues(14.dp),
+        onClick = onClick
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = badgeBg
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = badgeBg
-            ) {
-                Icon(
-                    imageVector = tool.icon,
-                    contentDescription = null,
-                    tint = badgeTint,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .size(20.dp)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = tool.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = tool.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Icon(
+                imageVector = tool.icon,
+                contentDescription = null,
+                tint = badgeTint,
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = tool.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = tool.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

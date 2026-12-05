@@ -9,16 +9,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -26,23 +30,14 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,6 +78,11 @@ import com.example.ui.ROUTE_TOOL_SCANNER
 import com.example.ui.ROUTE_TOOL_SVG_VIEWER
 import com.example.ui.SettingsScreen
 import com.example.ui.ToolsHubScreen
+import com.example.ui.glass.LiquidAmbientBackground
+import com.example.ui.glass.LiquidGlassFloatingNavBar
+import com.example.ui.glass.LiquidGlassNavigationRail
+import com.example.ui.glass.LiquidNavItem
+import com.example.ui.glass.LocalLiquidBackdrop
 import com.example.ui.theme.PixelConvertTheme
 import com.example.ui.tools.AddPagesPdfScreen
 import com.example.ui.tools.Base64ConverterScreen
@@ -110,6 +110,8 @@ import com.example.ui.tools.SplitPdfScreen
 import com.example.ui.tools.SvgViewerScreen
 import com.example.update.UpdateCheckState
 import com.example.viewmodel.PixelConvertViewModel
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 class MainActivity : ComponentActivity() {
 
@@ -197,114 +199,132 @@ private fun ImageConvApp(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 760.dp
+    // Root ambient studio backdrop captured via Kyant's LayerBackdrop for all glass cards & panels
+    val ambientBackdrop = rememberLayerBackdrop()
+    // Screen-content backdrop so the floating Liquid Glass Bottom Navigation bar blurs & refracts live scrolling content
+    val contentBackdrop = rememberLayerBackdrop()
 
-        if (useNavigationRail) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-            ) {
-                NavigationRail(
-                    modifier = Modifier.fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    NavigationRailItem(
-                        selected = isToolsSectionSelected,
-                        onClick = { navigateToTopTab(ROUTE_TOOLS) },
-                        icon = {
-                            Icon(
-                                imageVector = if (isToolsSectionSelected) Icons.Rounded.GridView else Icons.Outlined.GridView,
-                                contentDescription = stringResource(R.string.nav_tools)
-                            )
-                        },
-                        label = { Text(stringResource(R.string.nav_tools)) },
-                        modifier = Modifier.testTag("nav_rail_tools")
-                    )
-                    NavigationRailItem(
-                        selected = currentRoute == ROUTE_SETTINGS,
-                        onClick = { navigateToTopTab(ROUTE_SETTINGS) },
-                        icon = {
-                            BadgedBox(
-                                badge = { if (hasAvailableUpdate) Badge() }
-                            ) {
-                                Icon(
-                                    imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                    contentDescription = stringResource(R.string.nav_settings)
-                                )
-                            }
-                        },
-                        label = { Text(stringResource(R.string.nav_settings)) },
-                        modifier = Modifier.testTag("nav_rail_settings")
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+    val toolsLabel = stringResource(R.string.nav_tools)
+    val settingsLabel = stringResource(R.string.nav_settings)
 
-                ImageConvNavHost(
-                    navController = navController,
-                    viewModel = viewModel,
-                    themeMode = uiState.themeMode,
-                    updateState = updateState,
-                    updateBannerDismissed = updateBannerDismissed,
-                    onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                bottomBar = {
-                    if (isTopLevelTab) {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Atmospheric drifting cobalt & amber ambient studio canvas
+        LiquidAmbientBackground(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(ambientBackdrop)
+        )
+
+        CompositionLocalProvider(LocalLiquidBackdrop provides ambientBackdrop) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useNavigationRail = maxWidth >= 760.dp
+
+                if (useNavigationRail) {
+                    val railItems = listOf(
+                        LiquidNavItem(
+                            label = toolsLabel,
+                            selectedIcon = Icons.Rounded.GridView,
+                            unselectedIcon = Icons.Outlined.GridView,
+                            selected = isToolsSectionSelected,
+                            showBadge = false,
+                            testTag = "nav_rail_tools",
+                            onClick = { navigateToTopTab(ROUTE_TOOLS) }
+                        ),
+                        LiquidNavItem(
+                            label = settingsLabel,
+                            selectedIcon = Icons.Rounded.Settings,
+                            unselectedIcon = Icons.Outlined.Settings,
+                            selected = currentRoute == ROUTE_SETTINGS,
+                            showBadge = hasAvailableUpdate,
+                            testTag = "nav_rail_settings",
+                            onClick = { navigateToTopTab(ROUTE_SETTINGS) }
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                    ) {
+                        LiquidGlassNavigationRail(
+                            items = railItems,
+                            backdrop = ambientBackdrop
+                        )
+
+                        ImageConvNavHost(
+                            navController = navController,
+                            viewModel = viewModel,
+                            themeMode = uiState.themeMode,
+                            updateState = updateState,
+                            updateBannerDismissed = updateBannerDismissed,
+                            onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    val barItems = listOf(
+                        LiquidNavItem(
+                            label = toolsLabel,
+                            selectedIcon = Icons.Rounded.GridView,
+                            unselectedIcon = Icons.Outlined.GridView,
+                            selected = isToolsSectionSelected,
+                            showBadge = false,
+                            testTag = "nav_bar_tools",
+                            onClick = { navigateToTopTab(ROUTE_TOOLS) }
+                        ),
+                        LiquidNavItem(
+                            label = settingsLabel,
+                            selectedIcon = Icons.Rounded.Settings,
+                            unselectedIcon = Icons.Outlined.Settings,
+                            selected = currentRoute == ROUTE_SETTINGS,
+                            showBadge = hasAvailableUpdate,
+                            testTag = "nav_bar_settings",
+                            onClick = { navigateToTopTab(ROUTE_SETTINGS) }
+                        )
+                    )
+
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Capture active screen + ambient light behind the floating bottom glass bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layerBackdrop(contentBackdrop)
                         ) {
-                            NavigationBarItem(
-                                selected = isToolsSectionSelected,
-                                onClick = { navigateToTopTab(ROUTE_TOOLS) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (isToolsSectionSelected) Icons.Rounded.GridView else Icons.Outlined.GridView,
-                                        contentDescription = stringResource(R.string.nav_tools)
-                                    )
-                                },
-                                label = { Text(stringResource(R.string.nav_tools)) },
-                                modifier = Modifier.testTag("nav_bar_tools")
+                            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
+                            ImageConvNavHost(
+                                navController = navController,
+                                viewModel = viewModel,
+                                themeMode = uiState.themeMode,
+                                updateState = updateState,
+                                updateBannerDismissed = updateBannerDismissed,
+                                onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
+                                modifier = Modifier.fillMaxSize()
                             )
-                            NavigationBarItem(
-                                selected = currentRoute == ROUTE_SETTINGS,
-                                onClick = { navigateToTopTab(ROUTE_SETTINGS) },
-                                icon = {
-                                    BadgedBox(
-                                        badge = { if (hasAvailableUpdate) Badge() }
-                                    ) {
-                                        Icon(
-                                            imageVector = if (currentRoute == ROUTE_SETTINGS) Icons.Rounded.Settings else Icons.Outlined.Settings,
-                                            contentDescription = stringResource(R.string.nav_settings)
-                                        )
-                                    }
-                                },
-                                label = { Text(stringResource(R.string.nav_settings)) },
-                                modifier = Modifier.testTag("nav_bar_settings")
+                        }
+
+                        // Floating Liquid Glass Bottom Navigation Capsule (only on Tools & Settings)
+                        AnimatedVisibility(
+                            visible = isTopLevelTab,
+                            enter = slideInVertically(
+                                initialOffsetY = { it },
+                                animationSpec = spring(
+                                    dampingRatio = 0.82f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) + fadeIn(tween(220)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { it },
+                                animationSpec = tween(200)
+                            ) + fadeOut(tween(180)),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        ) {
+                            LiquidGlassFloatingNavBar(
+                                items = barItems,
+                                backdrop = contentBackdrop
                             )
                         }
                     }
                 }
-            ) { innerPadding ->
-                ImageConvNavHost(
-                    navController = navController,
-                    viewModel = viewModel,
-                    themeMode = uiState.themeMode,
-                    updateState = updateState,
-                    updateBannerDismissed = updateBannerDismissed,
-                    onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                )
             }
         }
     }
@@ -329,26 +349,26 @@ private fun ImageConvNavHost(
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(220)
-            ) + fadeIn(tween(180))
+                animationSpec = tween(260)
+            ) + fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(220)
-            ) + fadeOut(tween(160))
+                animationSpec = tween(240)
+            ) + fadeOut(tween(180))
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(220)
-            ) + fadeIn(tween(180))
+                animationSpec = tween(260)
+            ) + fadeIn(tween(220))
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(220)
-            ) + fadeOut(tween(160))
+                animationSpec = tween(240)
+            ) + fadeOut(tween(180))
         }
     ) {
         // Main Navigation Tabs (Strictly 2: Tools + Settings)

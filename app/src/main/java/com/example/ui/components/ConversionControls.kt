@@ -1,19 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,20 +28,17 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,6 +50,10 @@ import com.example.R
 import com.example.data.DetectedImageFormat
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassChip
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlin.math.roundToInt
 
@@ -66,16 +63,14 @@ fun FormatDirectionBar(
     outputFormat: OutputFormat,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 22.dp,
+        tone = GlassTone.Elevated,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -96,12 +91,12 @@ fun FormatDirectionBar(
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer
+                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .size(20.dp)
@@ -137,21 +132,19 @@ fun OutputFormatSelectorCard(
     onFormatSelected: (OutputFormat) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 24.dp,
+        tone = GlassTone.Neutral,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = stringResource(R.string.select_output_format),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -190,11 +183,11 @@ fun OutputFormatSelectorCard(
 
             val isWhiteBgWarning = hasTransparency && !selectedFormat.supportsTransparency
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = if (isWhiteBgWarning) {
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
                 }
             ) {
                 Row(
@@ -209,7 +202,7 @@ fun OutputFormatSelectorCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = if (isWhiteBgWarning) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                            MaterialTheme.colorScheme.secondary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
@@ -235,37 +228,19 @@ private fun FormatTile(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = spring(),
-        label = "formatTileBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant
-        },
-        animationSpec = spring(),
-        label = "formatTileBorder"
-    )
-
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick)
             .testTag("format_option_${format.extension}"),
-        shape = RoundedCornerShape(14.dp),
-        color = containerColor,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor)
+        cornerRadius = 16.dp,
+        tone = if (selected) GlassTone.Cobalt else GlassTone.Neutral,
+        blurRadius = 14.dp,
+        enableLens = selected,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        onClick = onClick,
+        role = Role.RadioButton
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -280,7 +255,9 @@ private fun FormatTile(
             Column {
                 Text(
                     text = format.displayName,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
                     color = if (selected) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
@@ -291,7 +268,7 @@ private fun FormatTile(
                     text = format.shortDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
@@ -321,16 +298,14 @@ fun QualitySliderCard(
             else -> "Compact"
         }
 
-        Surface(
+        LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            cornerRadius = 24.dp,
+            tone = GlassTone.Neutral,
+            contentPadding = PaddingValues(16.dp)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -350,7 +325,7 @@ fun QualitySliderCard(
                         )
                         Text(
                             text = stringResource(R.string.quality_label),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -365,15 +340,15 @@ fun QualitySliderCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                         ) {
                             Text(
                                 text = "$quality%",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = JetBrainsMonoFontFamily
                                 ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .padding(horizontal = 9.dp, vertical = 4.dp)
                                     .testTag("quality_value_badge")
@@ -396,17 +371,12 @@ fun QualitySliderCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(60, 80, 90, 100).forEach { preset ->
-                        FilterChip(
+                        LiquidGlassChip(
                             selected = quality == preset,
                             onClick = { onQualityChange(preset) },
-                            label = {
-                                Text(
-                                    text = "$preset%",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
+                            label = "$preset%",
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .weight(1f)
                                 .testTag("quality_preset_$preset")
                         )
                     }
@@ -426,16 +396,14 @@ fun OutputFileNameCard(
 ) {
     val sanitizedPreview = ImageStorageRepository.sanitizeBaseFileName(fileName)
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        cornerRadius = 24.dp,
+        tone = GlassTone.Neutral,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -450,7 +418,7 @@ fun OutputFileNameCard(
                 )
                 Text(
                     text = stringResource(R.string.filename_label),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -463,20 +431,27 @@ fun OutputFileNameCard(
                 trailingIcon = {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Text(
                             text = ".${outputFormat.extension}",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = JetBrainsMonoFontFamily
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                         )
                     }
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.32f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -495,7 +470,7 @@ fun OutputFileNameCard(
                 )
                 Text(
                     text = "$sanitizedPreview.${outputFormat.extension}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -519,14 +494,11 @@ fun ConvertPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Button(
+    LiquidGlassButton(
         onClick = onClick,
         enabled = enabled && !isConverting,
-        shape = RoundedCornerShape(18.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ),
+        tone = GlassTone.Cobalt,
+        cornerRadius = 20.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(56.dp)
@@ -544,7 +516,7 @@ fun ConvertPrimaryButton(
             } else {
                 stringResource(R.string.convert_action, outputFormat.displayName)
             },
-            style = MaterialTheme.typography.titleMedium
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
     }
 }

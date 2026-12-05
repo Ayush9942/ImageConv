@@ -7,7 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,13 +44,9 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -90,6 +88,11 @@ import com.example.ui.components.ProcessingBanner
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassChip
+import com.example.ui.glass.LiquidGlassFloatingBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -198,7 +201,6 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) loadCapturedUri(uri) }
 
-    // Re-enhance whenever filter or shadow removal changes in ENHANCE_PREVIEW stage
     LaunchedEffect(warpedBitmap, selectedFilter, removeShadows) {
         val warped = warpedBitmap ?: return@LaunchedEffect
         busy = true
@@ -210,11 +212,149 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
         busy = false
     }
 
+    val triggerPerspectiveFix: () -> Unit = {
+        val photo = rawPhotoBitmap
+        if (photo != null && !busy) {
+            scope.launch {
+                busy = true
+                busyMessage = "Correcting perspective…"
+                val warped = withContext(Dispatchers.Default) {
+                    DocumentScannerEngine.perspectiveCorrect(photo, corners)
+                }
+                warpedBitmap = warped
+                stage = ScannerStage.ENHANCE_PREVIEW
+                busy = false
+            }
+        }
+    }
+
+    val triggerAddEnhancedPage: () -> Unit = {
+        val preview = enhancedBitmap
+        if (preview != null && !busy) {
+            scannedPages.add(preview)
+            rawPhotoBitmap = null
+            warpedBitmap = null
+            enhancedBitmap = null
+            stage = ScannerStage.CAPTURE_OR_PAGES
+            exportedFiles = emptyList()
+            scope.launch {
+                snackbar.showSnackbar("Added page ${scannedPages.size} to scan")
+            }
+        }
+    }
+
     ToolScaffold(
         title = "Document Scanner",
         subtitle = "Edge detection, perspective fix & multi-page scan",
         onNavigateBack = onNavigateBack,
-        snackbarHostState = snackbar
+        snackbarHostState = snackbar,
+        bottomContentPadding = 108.dp,
+        floatingBottomOverlay = { backdrop ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                LiquidGlassFloatingBar(
+                    backdrop = backdrop,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("scanner_floating_dock")
+                ) {
+                    when (stage) {
+                        ScannerStage.CAPTURE_OR_PAGES -> {
+                            LiquidGlassButton(
+                                onClick = triggerCamera,
+                                enabled = !busy,
+                                tone = GlassTone.Cobalt,
+                                cornerRadius = 18.dp,
+                                backdrop = backdrop,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Scan Page", style = MaterialTheme.typography.labelLarge)
+                            }
+                            LiquidGlassButton(
+                                onClick = {
+                                    galleryPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                enabled = !busy,
+                                tone = GlassTone.Neutral,
+                                cornerRadius = 18.dp,
+                                backdrop = backdrop,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Gallery", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+
+                        ScannerStage.ADJUST_CORNERS -> {
+                            LiquidGlassButton(
+                                onClick = {
+                                    rawPhotoBitmap?.let { photo ->
+                                        scope.launch {
+                                            corners = withContext(Dispatchers.Default) {
+                                                DocumentScannerEngine.detectDocumentCorners(photo)
+                                            }
+                                        }
+                                    }
+                                },
+                                tone = GlassTone.Neutral,
+                                cornerRadius = 18.dp,
+                                backdrop = backdrop,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text("Auto", style = MaterialTheme.typography.labelLarge)
+                            }
+                            LiquidGlassButton(
+                                onClick = triggerPerspectiveFix,
+                                enabled = !busy,
+                                tone = GlassTone.Amber,
+                                cornerRadius = 18.dp,
+                                backdrop = backdrop,
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Enhance Scan", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+
+                        ScannerStage.ENHANCE_PREVIEW -> {
+                            LiquidGlassButton(
+                                onClick = { stage = ScannerStage.ADJUST_CORNERS },
+                                tone = GlassTone.Neutral,
+                                cornerRadius = 18.dp,
+                                backdrop = backdrop,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Outlined.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Corners", style = MaterialTheme.typography.labelLarge)
+                            }
+                            LiquidGlassButton(
+                                onClick = triggerAddEnhancedPage,
+                                enabled = !busy,
+                                tone = GlassTone.Emerald,
+                                cornerRadius = 18.dp,
+                                backdrop = backdrop,
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Page", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     ) {
         if (busy) {
             ProcessingBanner(message = busyMessage)
@@ -226,10 +366,11 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                LiquidGlassButton(
                     onClick = triggerCamera,
                     enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Cobalt,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
@@ -239,14 +380,15 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Camera Scan")
                 }
-                FilledTonalButton(
+                LiquidGlassButton(
                     onClick = {
                         galleryPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
                     enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
+                    tone = GlassTone.Elevated,
+                    cornerRadius = 16.dp,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
@@ -257,182 +399,183 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                     Text("From Gallery")
                 }
             }
-            OutlinedButton(
+            LiquidGlassButton(
                 onClick = { filePicker.launch(arrayOf("image/*")) },
                 enabled = !busy,
-                shape = RoundedCornerShape(14.dp),
+                tone = GlassTone.Neutral,
+                cornerRadius = 16.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .height(48.dp)
             ) {
                 Text("Import Document Photo from Files")
             }
         }
 
-        // STAGE 1: Corner Adjustment & Perspective Crop
-        if (stage == ScannerStage.ADJUST_CORNERS && rawPhotoBitmap != null) {
-            val photo = rawPhotoBitmap!!
-            ToolSectionCard(title = "Adjust Document Corners", icon = Icons.Outlined.Crop) {
-                Text(
-                    text = "Drag the 4 corner handles to align precisely with the document edges.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Smooth stage transition between Corner Adjustment & Enhancement Preview
+        AnimatedContent(
+            targetState = stage,
+            label = "scannerStageTransition"
+        ) { activeStage ->
+            when (activeStage) {
+                ScannerStage.ADJUST_CORNERS -> {
+                    val photo = rawPhotoBitmap
+                    if (photo != null) {
+                        ToolSectionCard(
+                            title = "Adjust Document Corners",
+                            icon = Icons.Outlined.Crop,
+                            tone = GlassTone.Neutral
+                        ) {
+                            Text(
+                                text = "Drag the 4 corner handles to align precisely with the document edges.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
 
-                CornerAdjustmentCanvas(
-                    bitmap = photo,
-                    corners = corners,
-                    onCornersChange = { corners = it }
-                )
+                            CornerAdjustmentCanvas(
+                                bitmap = photo,
+                                corners = corners,
+                                onCornersChange = { corners = it }
+                            )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                corners = withContext(Dispatchers.Default) {
-                                    DocumentScannerEngine.detectDocumentCorners(photo)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                LiquidGlassButton(
+                                    onClick = {
+                                        scope.launch {
+                                            corners = withContext(Dispatchers.Default) {
+                                                DocumentScannerEngine.detectDocumentCorners(photo)
+                                            }
+                                        }
+                                    },
+                                    tone = GlassTone.Neutral,
+                                    cornerRadius = 14.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Auto Detect")
+                                }
+                                LiquidGlassButton(
+                                    onClick = { corners = DocumentScannerEngine.fullFrameCorners() },
+                                    tone = GlassTone.Neutral,
+                                    cornerRadius = 14.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Full Frame")
                                 }
                             }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Auto Detect")
-                    }
-                    OutlinedButton(
-                        onClick = { corners = DocumentScannerEngine.fullFrameCorners() },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Full Frame")
-                    }
-                }
 
-                Button(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            busyMessage = "Correcting perspective…"
-                            val warped = withContext(Dispatchers.Default) {
-                                DocumentScannerEngine.perspectiveCorrect(photo, corners)
+                            LiquidGlassButton(
+                                onClick = triggerPerspectiveFix,
+                                enabled = !busy,
+                                tone = GlassTone.Amber,
+                                cornerRadius = 18.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("scanner_apply_crop_button")
+                            ) {
+                                Icon(Icons.Outlined.AutoFixHigh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Correct Perspective & Enhance")
                             }
-                            warpedBitmap = warped
-                            stage = ScannerStage.ENHANCE_PREVIEW
-                            busy = false
                         }
-                    },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("scanner_apply_crop_button")
-                ) {
-                    Icon(Icons.Outlined.AutoFixHigh, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Correct Perspective & Enhance")
-                }
-            }
-        }
-
-        // STAGE 2: Enhancement & Filter Preview
-        if (stage == ScannerStage.ENHANCE_PREVIEW && enhancedBitmap != null) {
-            val preview = enhancedBitmap!!
-            ToolSectionCard(title = "Enhance & Clean Background", icon = Icons.Outlined.AutoFixHigh) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp)
-                ) {
-                    Image(
-                        bitmap = preview.asImageBitmap(),
-                        contentDescription = "Enhanced document scan preview",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp)
-                    )
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ScanFilter.entries.forEach { f ->
-                        FilterChip(
-                            selected = selectedFilter == f,
-                            onClick = { selectedFilter = f },
-                            label = { Text(f.label) }
-                        )
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Shadow Removal & Paper Cleanup", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Evens out lighting shadows and brightens paper background",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = removeShadows,
-                        onCheckedChange = { removeShadows = it }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { stage = ScannerStage.ADJUST_CORNERS },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Adjust Corners")
-                    }
-                    Button(
-                        onClick = {
-                            scannedPages.add(preview)
-                            rawPhotoBitmap = null
-                            warpedBitmap = null
-                            enhancedBitmap = null
-                            stage = ScannerStage.CAPTURE_OR_PAGES
-                            exportedFiles = emptyList()
-                            scope.launch {
-                                snackbar.showSnackbar("Added page ${scannedPages.size} to scan")
+                ScannerStage.ENHANCE_PREVIEW -> {
+                    val preview = enhancedBitmap
+                    if (preview != null) {
+                        ToolSectionCard(title = "Enhance & Clean Background", icon = Icons.Outlined.AutoFixHigh) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = Color.Black.copy(alpha = 0.2f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(320.dp)
+                            ) {
+                                Image(
+                                    bitmap = preview.asImageBitmap(),
+                                    contentDescription = "Enhanced document scan preview",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(8.dp)
+                                )
                             }
-                        },
-                        enabled = !busy,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("scanner_add_page_button")
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Page")
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ScanFilter.entries.forEach { f ->
+                                    LiquidGlassChip(
+                                        selected = selectedFilter == f,
+                                        onClick = { selectedFilter = f },
+                                        label = f.label,
+                                        selectedTone = GlassTone.Cobalt
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Shadow Removal & Paper Cleanup", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "Evens out lighting shadows and brightens paper background",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = removeShadows,
+                                    onCheckedChange = { removeShadows = it }
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                LiquidGlassButton(
+                                    onClick = { stage = ScannerStage.ADJUST_CORNERS },
+                                    tone = GlassTone.Neutral,
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Text("Adjust Corners")
+                                }
+                                LiquidGlassButton(
+                                    onClick = triggerAddEnhancedPage,
+                                    enabled = !busy,
+                                    tone = GlassTone.Emerald,
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("scanner_add_page_button")
+                                ) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Add Page")
+                                }
+                            }
+                        }
                     }
                 }
+
+                ScannerStage.CAPTURE_OR_PAGES -> Unit
             }
         }
 
-        // Multi-page tray & Export options
+        // Multi-page Liquid Glass tray & Export options
         if (scannedPages.isNotEmpty()) {
             ToolSectionCard(
                 title = "Scanned Pages (${scannedPages.size})",
@@ -443,14 +586,15 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     itemsIndexed(scannedPages) { index, pageBmp ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(128.dp)
+                        LiquidGlassCard(
+                            cornerRadius = 18.dp,
+                            tone = GlassTone.Elevated,
+                            blurRadius = 14.dp,
+                            enableLens = false,
+                            contentPadding = PaddingValues(8.dp),
+                            modifier = Modifier.width(132.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -461,7 +605,7 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(132.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(Color.White)
                                 )
                                 Text(
@@ -524,9 +668,10 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                     }
                 }
 
-                OutlinedButton(
+                LiquidGlassButton(
                     onClick = triggerCamera,
-                    shape = RoundedCornerShape(12.dp),
+                    tone = GlassTone.Neutral,
+                    cornerRadius = 16.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -539,11 +684,11 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                     onValueChange = { documentName = it },
                     label = { Text("Export Filename") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Button(
+                LiquidGlassButton(
                     onClick = {
                         scope.launch {
                             busy = true
@@ -563,7 +708,8 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                         }
                     },
                     enabled = !busy,
-                    shape = RoundedCornerShape(16.dp),
+                    tone = GlassTone.Cobalt,
+                    cornerRadius = 18.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -578,7 +724,7 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilledTonalButton(
+                    LiquidGlassButton(
                         onClick = {
                             scope.launch {
                                 busy = true
@@ -599,14 +745,15 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                             }
                         },
                         enabled = !busy,
-                        shape = RoundedCornerShape(14.dp),
+                        tone = GlassTone.Elevated,
+                        cornerRadius = 16.dp,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                     ) {
                         Text("Export JPG")
                     }
-                    FilledTonalButton(
+                    LiquidGlassButton(
                         onClick = {
                             scope.launch {
                                 busy = true
@@ -627,7 +774,8 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                             }
                         },
                         enabled = !busy,
-                        shape = RoundedCornerShape(14.dp),
+                        tone = GlassTone.Elevated,
+                        cornerRadius = 16.dp,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -659,8 +807,8 @@ private fun CornerAdjustmentCanvas(
     val density = LocalDensity.current
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF10131C),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF0A0D16),
         modifier = Modifier
             .fillMaxWidth()
             .height(340.dp)
@@ -671,7 +819,6 @@ private fun CornerAdjustmentCanvas(
             val bmpW = bitmap.width.coerceAtLeast(1).toFloat()
             val bmpH = bitmap.height.coerceAtLeast(1).toFloat()
 
-            // Compute exact ContentScale.Fit rectangle inside box
             val fitScale = min(boxW / bmpW, boxH / bmpH)
             val drawW = bmpW * fitScale
             val drawH = bmpH * fitScale
