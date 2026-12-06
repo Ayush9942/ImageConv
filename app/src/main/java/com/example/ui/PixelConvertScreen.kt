@@ -75,13 +75,11 @@ import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.StudioPreviewCard
 import com.example.ui.components.quickRotateImageUri
 import com.example.ui.glass.GlassTone
-import com.example.ui.glass.LiquidAmbientBackground
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.glass.LiquidGlassTopBar
+import com.example.ui.glass.LocalLiquidBackdrop
 import com.example.viewmodel.PixelConvertViewModel
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 
 @Composable
@@ -160,15 +158,12 @@ fun PixelConvertScreen(
         ThemeMode.DARK -> Icons.Outlined.DarkMode
     }
 
-    val scrollBackdrop = rememberLayerBackdrop()
+    val activeBackdrop = LocalLiquidBackdrop.current
 
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(scrollBackdrop)
+            modifier = Modifier.fillMaxSize()
         ) {
-            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
             val isExpanded = maxWidth >= 720.dp
 
             Box(
@@ -258,7 +253,7 @@ fun PixelConvertScreen(
         LiquidGlassTopBar(
             title = if (uiState.selectedImage != null) stringResource(R.string.app_subtitle) else stringResource(R.string.app_name),
             subtitle = stringResource(R.string.app_subtitle),
-            backdrop = scrollBackdrop,
+            backdrop = activeBackdrop,
             navigationIcon = {
                 LiquidGlassIconButton(
                     onClick = {
@@ -268,7 +263,7 @@ fun PixelConvertScreen(
                             onNavigateBack()
                         }
                     },
-                    backdrop = scrollBackdrop,
+                    backdrop = null,
                     modifier = Modifier.testTag("converter_back_button")
                 ) {
                     Icon(
@@ -281,7 +276,7 @@ fun PixelConvertScreen(
             actions = {
                 LiquidGlassIconButton(
                     onClick = viewModel::onCycleThemeMode,
-                    backdrop = scrollBackdrop,
+                    backdrop = null,
                     modifier = Modifier.testTag("theme_toggle_button")
                 ) {
                     Icon(
@@ -292,7 +287,7 @@ fun PixelConvertScreen(
                 }
                 LiquidGlassIconButton(
                     onClick = onOpenSettings,
-                    backdrop = scrollBackdrop,
+                    backdrop = null,
                     modifier = Modifier.testTag("settings_button")
                 ) {
                     Icon(

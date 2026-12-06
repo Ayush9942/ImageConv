@@ -804,11 +804,11 @@ fun LiquidGlassFloatingNavBar(
                     tone = GlassTone.Elevated,
                     backdrop = backdrop,
                     useRealBackdrop = backdrop != null,
-                    blurRadius = 18.dp,
-                    refractionHeight = 14.dp,
-                    refractionAmount = 24.dp,
+                    blurRadius = 14.dp,
+                    refractionHeight = 10.dp,
+                    refractionAmount = 18.dp,
                     enableLens = true,
-                    chromaticAberration = true,
+                    chromaticAberration = false,
                     elevatedShadow = true,
                     borderWidth = 1.25.dp
                 )
@@ -818,8 +818,8 @@ fun LiquidGlassFloatingNavBar(
             val indicatorOffset by animateDpAsState(
                 targetValue = tabWidth * selectedIndex,
                 animationSpec = spring(
-                    dampingRatio = 0.78f,
-                    stiffness = Spring.StiffnessMediumLow
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessHigh
                 ),
                 label = "navPillOffset"
             )
@@ -942,11 +942,11 @@ fun LiquidGlassNavigationRail(
                 tone = GlassTone.Elevated,
                 backdrop = backdrop,
                 useRealBackdrop = backdrop != null,
-                blurRadius = 18.dp,
-                refractionHeight = 12.dp,
-                refractionAmount = 22.dp,
+                blurRadius = 14.dp,
+                refractionHeight = 10.dp,
+                refractionAmount = 18.dp,
                 enableLens = true,
-                chromaticAberration = true,
+                chromaticAberration = false,
                 elevatedShadow = true,
                 borderWidth = 1.2.dp
             )

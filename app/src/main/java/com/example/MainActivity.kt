@@ -8,16 +8,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -208,56 +204,56 @@ private fun ImageConvApp(
         }
     }
 
-    // Single non-nested backdrop captured strictly when floating nav chrome is active
+    // Single static root backdrop captured ONCE and cached in GPU memory (0ms cost on tab switch or tool open)
     val ambientBackdrop = rememberLayerBackdrop()
-    val contentBackdrop = rememberLayerBackdrop()
 
     val imagesLabel = stringResource(R.string.nav_images)
     val pdfLabel = stringResource(R.string.nav_pdf)
     val settingsLabel = stringResource(R.string.nav_settings)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useNavigationRail = maxWidth >= 760.dp
+        // Painted ONCE at root — never re-allocated or re-recorded during navigation
+        LiquidAmbientBackground(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(ambientBackdrop)
+        )
 
-            if (useNavigationRail) {
-                LiquidAmbientBackground(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(ambientBackdrop)
-                )
+        CompositionLocalProvider(LocalLiquidBackdrop provides ambientBackdrop) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useNavigationRail = maxWidth >= 760.dp
 
-                val railItems = listOf(
-                    LiquidNavItem(
-                        label = imagesLabel,
-                        selectedIcon = Icons.Rounded.Image,
-                        unselectedIcon = Icons.Outlined.Image,
-                        selected = isImagesSectionSelected,
-                        showBadge = false,
-                        testTag = "nav_rail_tools",
-                        onClick = { navigateToTopTab(ROUTE_TOOLS) }
-                    ),
-                    LiquidNavItem(
-                        label = pdfLabel,
-                        selectedIcon = Icons.Rounded.PictureAsPdf,
-                        unselectedIcon = Icons.Outlined.PictureAsPdf,
-                        selected = isPdfSectionSelected,
-                        showBadge = false,
-                        testTag = "nav_rail_pdf",
-                        onClick = { navigateToTopTab(ROUTE_PDF_HUB) }
-                    ),
-                    LiquidNavItem(
-                        label = settingsLabel,
-                        selectedIcon = Icons.Rounded.Settings,
-                        unselectedIcon = Icons.Outlined.Settings,
-                        selected = currentRoute == ROUTE_SETTINGS,
-                        showBadge = hasAvailableUpdate,
-                        testTag = "nav_rail_settings",
-                        onClick = { navigateToTopTab(ROUTE_SETTINGS) }
+                if (useNavigationRail) {
+                    val railItems = listOf(
+                        LiquidNavItem(
+                            label = imagesLabel,
+                            selectedIcon = Icons.Rounded.Image,
+                            unselectedIcon = Icons.Outlined.Image,
+                            selected = isImagesSectionSelected,
+                            showBadge = false,
+                            testTag = "nav_rail_tools",
+                            onClick = { navigateToTopTab(ROUTE_TOOLS) }
+                        ),
+                        LiquidNavItem(
+                            label = pdfLabel,
+                            selectedIcon = Icons.Rounded.PictureAsPdf,
+                            unselectedIcon = Icons.Outlined.PictureAsPdf,
+                            selected = isPdfSectionSelected,
+                            showBadge = false,
+                            testTag = "nav_rail_pdf",
+                            onClick = { navigateToTopTab(ROUTE_PDF_HUB) }
+                        ),
+                        LiquidNavItem(
+                            label = settingsLabel,
+                            selectedIcon = Icons.Rounded.Settings,
+                            unselectedIcon = Icons.Outlined.Settings,
+                            selected = currentRoute == ROUTE_SETTINGS,
+                            showBadge = hasAvailableUpdate,
+                            testTag = "nav_rail_settings",
+                            onClick = { navigateToTopTab(ROUTE_SETTINGS) }
+                        )
                     )
-                )
 
-                CompositionLocalProvider(LocalLiquidBackdrop provides null) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -278,79 +274,58 @@ private fun ImageConvApp(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                }
-            } else {
-                val barItems = listOf(
-                    LiquidNavItem(
-                        label = imagesLabel,
-                        selectedIcon = Icons.Rounded.Image,
-                        unselectedIcon = Icons.Outlined.Image,
-                        selected = isImagesSectionSelected,
-                        showBadge = false,
-                        testTag = "nav_bar_tools",
-                        onClick = { navigateToTopTab(ROUTE_TOOLS) }
-                    ),
-                    LiquidNavItem(
-                        label = pdfLabel,
-                        selectedIcon = Icons.Rounded.PictureAsPdf,
-                        unselectedIcon = Icons.Outlined.PictureAsPdf,
-                        selected = isPdfSectionSelected,
-                        showBadge = false,
-                        testTag = "nav_bar_pdf",
-                        onClick = { navigateToTopTab(ROUTE_PDF_HUB) }
-                    ),
-                    LiquidNavItem(
-                        label = settingsLabel,
-                        selectedIcon = Icons.Rounded.Settings,
-                        unselectedIcon = Icons.Outlined.Settings,
-                        selected = currentRoute == ROUTE_SETTINGS,
-                        showBadge = hasAvailableUpdate,
-                        testTag = "nav_bar_settings",
-                        onClick = { navigateToTopTab(ROUTE_SETTINGS) }
+                } else {
+                    val barItems = listOf(
+                        LiquidNavItem(
+                            label = imagesLabel,
+                            selectedIcon = Icons.Rounded.Image,
+                            unselectedIcon = Icons.Outlined.Image,
+                            selected = isImagesSectionSelected,
+                            showBadge = false,
+                            testTag = "nav_bar_tools",
+                            onClick = { navigateToTopTab(ROUTE_TOOLS) }
+                        ),
+                        LiquidNavItem(
+                            label = pdfLabel,
+                            selectedIcon = Icons.Rounded.PictureAsPdf,
+                            unselectedIcon = Icons.Outlined.PictureAsPdf,
+                            selected = isPdfSectionSelected,
+                            showBadge = false,
+                            testTag = "nav_bar_pdf",
+                            onClick = { navigateToTopTab(ROUTE_PDF_HUB) }
+                        ),
+                        LiquidNavItem(
+                            label = settingsLabel,
+                            selectedIcon = Icons.Rounded.Settings,
+                            unselectedIcon = Icons.Outlined.Settings,
+                            selected = currentRoute == ROUTE_SETTINGS,
+                            showBadge = hasAvailableUpdate,
+                            testTag = "nav_bar_settings",
+                            onClick = { navigateToTopTab(ROUTE_SETTINGS) }
+                        )
                     )
-                )
 
-                CompositionLocalProvider(LocalLiquidBackdrop provides null) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Only capture contentBackdrop on top-level tabs so tool sub-screens never nest layerBackdrops
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (isTopLevelTab) Modifier.layerBackdrop(contentBackdrop) else Modifier)
-                        ) {
-                            if (isTopLevelTab) {
-                                LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
-                            }
-                            ImageConvNavHost(
-                                navController = navController,
-                                viewModel = viewModel,
-                                themeMode = uiState.themeMode,
-                                updateState = updateState,
-                                updateBannerDismissed = updateBannerDismissed,
-                                onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        ImageConvNavHost(
+                            navController = navController,
+                            viewModel = viewModel,
+                            themeMode = uiState.themeMode,
+                            updateState = updateState,
+                            updateBannerDismissed = updateBannerDismissed,
+                            onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
+                            modifier = Modifier.fillMaxSize()
+                        )
 
                         // Floating Liquid Glass Bottom Navigation Capsule (Images • PDF • Settings)
                         AnimatedVisibility(
                             visible = isTopLevelTab,
-                            enter = slideInVertically(
-                                initialOffsetY = { it },
-                                animationSpec = spring(
-                                    dampingRatio = 0.82f,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            ) + fadeIn(tween(220)),
-                            exit = slideOutVertically(
-                                targetOffsetY = { it },
-                                animationSpec = tween(200)
-                            ) + fadeOut(tween(180)),
+                            enter = fadeIn(tween(90)),
+                            exit = fadeOut(tween(80)),
                             modifier = Modifier.align(Alignment.BottomCenter)
                         ) {
                             LiquidGlassFloatingNavBar(
                                 items = barItems,
-                                backdrop = contentBackdrop
+                                backdrop = ambientBackdrop
                             )
                         }
                     }
@@ -358,6 +333,10 @@ private fun ImageConvApp(
             }
         }
     }
+}
+
+private fun isTopLevelRoute(route: String?): Boolean {
+    return route == ROUTE_TOOLS || route == ROUTE_PDF_HUB || route == ROUTE_SETTINGS
 }
 
 @Composable
@@ -377,28 +356,32 @@ private fun ImageConvNavHost(
         startDestination = ROUTE_TOOLS,
         modifier = modifier,
         enterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(260)
-            ) + fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(110))
+            }
         },
         exitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(240)
-            ) + fadeOut(tween(180))
+            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(90))
+            }
         },
         popEnterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(260)
-            ) + fadeIn(tween(220))
+            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(100))
+            }
         },
         popExitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(240)
-            ) + fadeOut(tween(180))
+            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(85))
+            }
         }
     ) {
         // Main Navigation Tabs (Images • PDF • Settings)

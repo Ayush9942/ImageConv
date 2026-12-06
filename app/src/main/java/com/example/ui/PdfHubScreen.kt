@@ -1,10 +1,5 @@
 package com.example.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,9 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.AddToPhotos
@@ -259,132 +254,149 @@ fun PdfHubScreen(
                 else -> 2
             }
 
+            val groupedRows = remember(filteredTools, columns) {
+                PdfToolGroup.entries.mapNotNull { group ->
+                    val items = filteredTools.filter { it.group == group }
+                    if (items.isEmpty()) null else Triple(group, items.size, items.chunked(columns))
+                }
+            }
+
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter
             ) {
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 1040.dp)
-                        .verticalScroll(rememberScrollState())
                         .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                        .navigationBarsPadding(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Search Bar
-                    LiquidGlassCard(
-                        cornerRadius = 22.dp,
-                        tone = GlassTone.Neutral,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = {
-                                Text(
-                                    text = "Search PDF tools (Merge, Split, Edit, Sign…)",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Clear,
-                                            contentDescription = "Clear search"
-                                        )
+                    item(key = "pdf_search_bar", contentType = "search") {
+                        LiquidGlassCard(
+                            cornerRadius = 22.dp,
+                            tone = GlassTone.Neutral,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = {
+                                    Text(
+                                        text = "Search PDF tools (Merge, Split, Edit, Sign…)",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Clear,
+                                                contentDescription = "Clear search"
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pdf_search_field")
-                        )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(22.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pdf_search_field")
+                            )
+                        }
                     }
 
                     // Featured Hero Quick-Launch Cards
-                    AnimatedVisibility(
-                        visible = searchQuery.isBlank(),
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            PdfHeroCard(
-                                title = "Image to PDF",
-                                caption = "Crop, reorder & export",
-                                icon = Icons.Outlined.PictureAsPdf,
-                                tone = GlassTone.Amber,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                onClick = { onOpenTool(ROUTE_TOOL_IMG_TO_PDF) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("hero_pdf_maker_card")
-                            )
-                            PdfHeroCard(
-                                title = "PDF Editor",
-                                caption = "Text, sign & watermark",
-                                icon = Icons.Outlined.Draw,
-                                tone = GlassTone.Cobalt,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = { onOpenTool(ROUTE_TOOL_PDF_EDITOR) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("hero_pdf_editor_card")
-                            )
-                        }
-                    }
-
-                    if (filteredTools.isEmpty()) {
-                        LiquidGlassCard(
-                            cornerRadius = 24.dp,
-                            tone = GlassTone.Neutral,
-                            contentPadding = PaddingValues(28.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
+                    if (searchQuery.isBlank()) {
+                        item(key = "pdf_hero_banner", contentType = "hero") {
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = "No matching PDF tools",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                PdfHeroCard(
+                                    title = "Image to PDF",
+                                    caption = "Crop, reorder & export",
+                                    icon = Icons.Outlined.PictureAsPdf,
+                                    tone = GlassTone.Amber,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    onClick = { onOpenTool(ROUTE_TOOL_IMG_TO_PDF) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("hero_pdf_maker_card")
                                 )
-                                Text(
-                                    text = "Try searching for Merge, Split, Compress, Sign, or Protect.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                PdfHeroCard(
+                                    title = "PDF Editor",
+                                    caption = "Text, sign & watermark",
+                                    icon = Icons.Outlined.Draw,
+                                    tone = GlassTone.Cobalt,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    onClick = { onOpenTool(ROUTE_TOOL_PDF_EDITOR) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("hero_pdf_editor_card")
                                 )
                             }
                         }
+                    }
+
+                    if (groupedRows.isEmpty()) {
+                        item(key = "pdf_empty_state", contentType = "empty") {
+                            LiquidGlassCard(
+                                cornerRadius = 24.dp,
+                                tone = GlassTone.Neutral,
+                                contentPadding = PaddingValues(28.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "No matching PDF tools",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Try searching for Merge, Split, Compress, Sign, or Protect.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     } else {
-                        PdfToolGroup.entries.forEach { group ->
-                            val items = filteredTools.filter { it.group == group }
-                            if (items.isNotEmpty()) {
-                                PdfToolGroupSection(
+                        groupedRows.forEach { (group, count, rows) ->
+                            item(key = "pdf_header_${group.name}", contentType = "section_header") {
+                                PdfToolGroupHeader(
                                     group = group,
-                                    tools = items,
+                                    count = count
+                                )
+                            }
+                            itemsIndexed(
+                                items = rows,
+                                key = { idx, row -> "pdf_row_${group.name}_${row.first().route}_$idx" },
+                                contentType = { _, _ -> "pdf_tool_row" }
+                            ) { _, rowItems ->
+                                PdfToolGroupRow(
+                                    group = group,
+                                    rowItems = rowItems,
                                     columns = columns,
                                     onOpenTool = onOpenTool
                                 )
@@ -499,9 +511,53 @@ private fun PdfHeroCard(
 }
 
 @Composable
-private fun PdfToolGroupSection(
+private fun PdfToolGroupHeader(
     group: PdfToolGroup,
-    tools: List<PdfToolItem>,
+    count: Int
+) {
+    val accentBg = when (group) {
+        PdfToolGroup.CREATE_CONVERT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+        PdfToolGroup.ORGANIZE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        PdfToolGroup.EDIT_OPTIMIZE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+        PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+    }
+    val accentTint = when (group) {
+        PdfToolGroup.CREATE_CONVERT -> MaterialTheme.colorScheme.secondary
+        PdfToolGroup.ORGANIZE -> MaterialTheme.colorScheme.primary
+        PdfToolGroup.EDIT_OPTIMIZE -> MaterialTheme.colorScheme.tertiary
+        PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = group.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = accentBg
+        ) {
+            Text(
+                text = "$count ${if (count == 1) "tool" else "tools"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = accentTint,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PdfToolGroupRow(
+    group: PdfToolGroup,
+    rowItems: List<PdfToolItem>,
     columns: Int,
     onOpenTool: (String) -> Unit
 ) {
@@ -518,85 +574,55 @@ private fun PdfToolGroupSection(
         PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = group.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = accentBg
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        rowItems.forEach { tool ->
+            LiquidGlassCard(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 108.dp)
+                    .testTag("pdf_tool_card_${tool.route}"),
+                cornerRadius = 22.dp,
+                tone = GlassTone.Neutral,
+                contentPadding = PaddingValues(14.dp),
+                onClick = { onOpenTool(tool.route) }
             ) {
-                Text(
-                    text = "${tools.size} ${if (tools.size == 1) "tool" else "tools"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentTint,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentBg
+                ) {
+                    Icon(
+                        imageVector = tool.icon,
+                        contentDescription = null,
+                        tint = accentTint,
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tool.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = tool.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
-
-        val rows = tools.chunked(columns)
-        rows.forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowItems.forEach { tool ->
-                    LiquidGlassCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 108.dp)
-                            .testTag("pdf_tool_card_${tool.route}"),
-                        cornerRadius = 22.dp,
-                        tone = GlassTone.Neutral,
-                        contentPadding = PaddingValues(14.dp),
-                        onClick = { onOpenTool(tool.route) }
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = accentBg
-                        ) {
-                            Icon(
-                                imageVector = tool.icon,
-                                contentDescription = null,
-                                tint = accentTint,
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = tool.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = tool.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-                repeat(columns - rowItems.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
+        repeat(columns - rowItems.size) {
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }

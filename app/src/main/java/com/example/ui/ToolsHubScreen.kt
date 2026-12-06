@@ -1,10 +1,5 @@
 package com.example.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,9 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
@@ -397,27 +392,35 @@ fun ToolsHubScreen(
                 else -> 2
             }
 
+            val groupedRows = remember(filteredTools, columns) {
+                val categories = listOf(
+                    ToolCategory.IMAGE,
+                    ToolCategory.SCANNER,
+                    ToolCategory.PDF,
+                    ToolCategory.MORE
+                )
+                categories.mapNotNull { category ->
+                    val items = filteredTools.filter { it.category == category }
+                    if (items.isEmpty()) null else Triple(category, items.size, items.chunked(columns))
+                }
+            }
+            val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
+
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter
             ) {
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 1040.dp)
-                        .verticalScroll(rememberScrollState())
                         .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                        .navigationBarsPadding(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
-                    AnimatedVisibility(
-                        visible = availableUpdate != null && !updateBannerDismissed,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        if (availableUpdate != null) {
+                    if (availableUpdate != null && !updateBannerDismissed) {
+                        item(key = "update_banner", contentType = "banner") {
                             UpdateAvailableBanner(
                                 info = availableUpdate,
                                 onUpdateClick = {
@@ -432,102 +435,105 @@ fun ToolsHubScreen(
                     }
 
                     // Liquid Glass Search Bar
-                    LiquidGlassCard(
-                        cornerRadius = 22.dp,
-                        tone = GlassTone.Neutral,
-                        blurRadius = 20.dp,
-                        enableLens = true,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = {
-                                Text(
-                                    text = "Search image, scan & utility tools…",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Clear,
-                                            contentDescription = "Clear search"
-                                        )
+                    item(key = "search_bar", contentType = "search") {
+                        LiquidGlassCard(
+                            cornerRadius = 22.dp,
+                            tone = GlassTone.Neutral,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = {
+                                    Text(
+                                        text = "Search image, scan & utility tools…",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Clear,
+                                                contentDescription = "Clear search"
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tools_search_field")
-                        )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(22.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("tools_search_field")
+                            )
+                        }
                     }
 
                     // Featured Hero Quick-Launch Glass Cards
-                    AnimatedVisibility(
-                        visible = searchQuery.isBlank(),
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        FeaturedActionBanner(
-                            onOpenConverter = { onOpenTool(ROUTE_TOOL_CONVERTER) },
-                            onOpenScanner = { onOpenTool(ROUTE_TOOL_SCANNER) }
-                        )
+                    if (searchQuery.isBlank()) {
+                        item(key = "hero_banner", contentType = "hero") {
+                            FeaturedActionBanner(
+                                onOpenConverter = { onOpenTool(ROUTE_TOOL_CONVERTER) },
+                                onOpenScanner = { onOpenTool(ROUTE_TOOL_SCANNER) }
+                            )
+                        }
                     }
 
-                    if (filteredTools.isEmpty()) {
-                        LiquidGlassCard(
-                            cornerRadius = 24.dp,
-                            tone = GlassTone.Neutral,
-                            contentPadding = PaddingValues(28.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    if (groupedRows.isEmpty()) {
+                        item(key = "empty_state", contentType = "empty") {
+                            LiquidGlassCard(
+                                cornerRadius = 24.dp,
+                                tone = GlassTone.Neutral,
+                                contentPadding = PaddingValues(28.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = "No matching tools",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Try searching for JPG, PDF, OCR, Scan, Compress, or SVG.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "No matching tools",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Try searching for JPG, PDF, OCR, Scan, Compress, or SVG.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     } else {
-                        val categories = listOf(
-                            ToolCategory.IMAGE,
-                            ToolCategory.SCANNER,
-                            ToolCategory.PDF,
-                            ToolCategory.MORE
-                        )
-                        categories.forEach { category ->
-                            val items = filteredTools.filter { it.category == category }
-                            if (items.isNotEmpty()) {
-                                ToolCategorySection(
+                        groupedRows.forEach { (category, count, rows) ->
+                            item(key = "header_${category.name}", contentType = "section_header") {
+                                ToolCategoryHeader(
                                     category = category,
-                                    tools = items,
+                                    count = count
+                                )
+                            }
+                            itemsIndexed(
+                                items = rows,
+                                key = { idx, row -> "row_${category.name}_${row.first().route}_$idx" },
+                                contentType = { _, _ -> "tool_row" }
+                            ) { _, rowItems ->
+                                ToolCategoryRow(
+                                    category = category,
+                                    rowItems = rowItems,
                                     columns = columns,
                                     onOpenTool = onOpenTool
                                 )
@@ -757,9 +763,53 @@ private fun HeroQuickCard(
 }
 
 @Composable
-private fun ToolCategorySection(
+private fun ToolCategoryHeader(
     category: ToolCategory,
-    tools: List<ToolEntry>,
+    count: Int
+) {
+    val accentBg = when (category) {
+        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.20f)
+        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+    }
+    val accentTint = when (category) {
+        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary
+        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary
+        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary
+        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = category.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = accentBg
+        ) {
+            Text(
+                text = "$count ${if (count == 1) "tool" else "tools"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = accentTint,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolCategoryRow(
+    category: ToolCategory,
+    rowItems: List<ToolEntry>,
     columns: Int,
     onOpenTool: (String) -> Unit
 ) {
@@ -776,51 +826,21 @@ private fun ToolCategorySection(
         ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = category.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        rowItems.forEach { tool ->
+            ToolTileCard(
+                tool = tool,
+                badgeBg = accentBg,
+                badgeTint = accentTint,
+                onClick = { onOpenTool(tool.route) },
+                modifier = Modifier.weight(1f)
             )
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = accentBg
-            ) {
-                Text(
-                    text = "${tools.size} ${if (tools.size == 1) "tool" else "tools"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentTint,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
         }
-
-        val rows = tools.chunked(columns)
-        rows.forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowItems.forEach { tool ->
-                    ToolTileCard(
-                        tool = tool,
-                        badgeBg = accentBg,
-                        badgeTint = accentTint,
-                        onClick = { onOpenTool(tool.route) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                repeat(columns - rowItems.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
+        repeat(columns - rowItems.size) {
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }

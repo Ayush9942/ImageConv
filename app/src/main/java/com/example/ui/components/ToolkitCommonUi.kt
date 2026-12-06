@@ -64,15 +64,13 @@ import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.ToolkitExportHelper
 import com.example.ui.glass.GlassTone
-import com.example.ui.glass.LiquidAmbientBackground
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.glass.LiquidGlassTopBar
+import com.example.ui.glass.LocalLiquidBackdrop
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,20 +90,16 @@ fun ToolScaffold(
     scrollable: Boolean = true,
     topBarActions: (@Composable RowScope.() -> Unit)? = null,
     bottomContentPadding: Dp = 24.dp,
-    floatingBottomOverlay: (@Composable BoxScope.(Backdrop) -> Unit)? = null,
+    floatingBottomOverlay: (@Composable BoxScope.(Backdrop?) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val scrollBackdrop = rememberLayerBackdrop()
+    val activeBackdrop = LocalLiquidBackdrop.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(scrollBackdrop),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
-
             val baseMod = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp)
@@ -123,15 +117,15 @@ fun ToolScaffold(
             }
         }
 
-        // Floating Liquid Glass Top App Bar refracting scrolling tool content
+        // Floating Liquid Glass Top App Bar reusing cached root ambient backdrop (zero FBO allocation on launch)
         LiquidGlassTopBar(
             title = title,
             subtitle = subtitle,
-            backdrop = scrollBackdrop,
+            backdrop = activeBackdrop,
             navigationIcon = {
                 LiquidGlassIconButton(
                     onClick = onNavigateBack,
-                    backdrop = scrollBackdrop,
+                    backdrop = null,
                     modifier = Modifier.testTag("tool_back_button")
                 ) {
                     Icon(
@@ -145,7 +139,7 @@ fun ToolScaffold(
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        floatingBottomOverlay?.invoke(this, scrollBackdrop)
+        floatingBottomOverlay?.invoke(this, activeBackdrop)
 
         SnackbarHost(
             hostState = snackbarHostState,
