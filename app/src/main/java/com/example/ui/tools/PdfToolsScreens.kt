@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.CallMerge
 import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FormatListNumbered
@@ -54,7 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +77,7 @@ import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.ToolkitExportHelper
+import com.example.tools.image.ImageToolkitEngine
 import com.example.tools.pdf.PageNumberFormat
 import com.example.tools.pdf.PageNumberPosition
 import com.example.tools.pdf.PdfMetadataInfo
@@ -83,9 +85,11 @@ import com.example.tools.pdf.PdfPageSizeOption
 import com.example.tools.pdf.PdfToolkitEngine
 import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.ProcessingBanner
+import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.components.quickRotateImageUri
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -154,6 +158,7 @@ fun ImageToPdfScreen(onNavigateBack: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     val multiGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) {
         if (it.isNotEmpty()) { images = images + it; results = emptyList() }
@@ -162,7 +167,7 @@ fun ImageToPdfScreen(onNavigateBack: () -> Unit) {
         if (it.isNotEmpty()) { images = images + it; results = emptyList() }
     }
 
-    ToolScaffold("Image to PDF", "Combine images into a PDF", onNavigateBack, snackbar) {
+    ToolScaffold("Image to PDF", "Crop, edit & combine images into a PDF", onNavigateBack, snackbar) {
         ErrorBannerCard(message = error, onDismiss = { error = null })
         ToolSectionCard(title = "Selected Images (${images.size})", icon = Icons.Outlined.PhotoLibrary) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -175,17 +180,50 @@ fun ImageToPdfScreen(onNavigateBack: () -> Unit) {
                     shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)
                 ) { Text("Add Files") }
             }
+            if (images.isNotEmpty()) {
+                Text(
+                    text = "Tap the crop or rotate icon on any page to edit before creating your PDF.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             images.forEachIndexed { idx, uri ->
                 val name = remember(uri) { ToolkitExportHelper.queryDisplayName(context, uri, "Image ${idx + 1}") }
-                ReorderableItemRow(
+                PdfEditableImageRow(
+                    index = idx,
+                    uri = uri,
                     label = "${idx + 1}. $name",
                     canMoveUp = idx > 0,
                     canMoveDown = idx < images.lastIndex,
+                    onEdit = { editingIndex = idx },
+                    onQuickRotate = {
+                        scope.launch {
+                            val rotated = quickRotateImageUri(context, uri)
+                            if (rotated != null) {
+                                images = images.toMutableList().apply { set(idx, rotated) }
+                                results = emptyList()
+                            }
+                        }
+                    },
                     onMoveUp = { images = images.toMutableList().apply { val x = removeAt(idx); add(idx - 1, x) } },
                     onMoveDown = { images = images.toMutableList().apply { val x = removeAt(idx); add(idx + 1, x) } },
                     onRemove = { images = images.toMutableList().apply { removeAt(idx) } }
                 )
             }
+        }
+
+        val editIdx = editingIndex
+        if (editIdx != null && editIdx in images.indices) {
+            QuickImageEditDialog(
+                sourceUri = images[editIdx],
+                title = "Edit & Crop Page ${editIdx + 1}",
+                onDismiss = { editingIndex = null },
+                onApplied = { editedUri ->
+                    editingIndex = null
+                    images = images.toMutableList().apply { set(editIdx, editedUri) }
+                    results = emptyList()
+                }
+            )
         }
 
         if (images.isNotEmpty()) {
@@ -257,8 +295,6 @@ fun PdfToImageScreen(onNavigateBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) { onDispose { preview?.takeIf { !it.isRecycled }?.recycle() } }
-
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -273,7 +309,6 @@ fun PdfToImageScreen(onNavigateBack: () -> Unit) {
                     }
                     picked = loaded
                     rangeText = "1-${loaded.pageCount}"
-                    preview?.takeIf { !it.isRecycled }?.recycle()
                     preview = bmp
                 } catch (e: Exception) {
                     error = e.message ?: "Unable to read PDF."
@@ -349,8 +384,6 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) { onDispose { preview?.takeIf { !it.isRecycled }?.recycle() } }
-
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -364,7 +397,7 @@ fun PdfCompressorScreen(onNavigateBack: () -> Unit) {
                     }
                     picked = loaded
                     customName = "${ImageStorageRepository.stripExtension(loaded.displayName)}_compressed"
-                    preview?.takeIf { !it.isRecycled }?.recycle(); preview = bmp
+                    preview = bmp
                 } catch (e: Exception) { error = e.message ?: "Failed to open PDF." }
                 finally { processing = false }
             }
@@ -515,8 +548,6 @@ fun SplitPdfScreen(onNavigateBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) { onDispose { preview?.takeIf { !it.isRecycled }?.recycle() } }
-
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -530,7 +561,7 @@ fun SplitPdfScreen(onNavigateBack: () -> Unit) {
                     }
                     picked = loaded
                     rangeText = "1-${loaded.pageCount}"
-                    preview?.takeIf { !it.isRecycled }?.recycle(); preview = bmp
+                    preview = bmp
                 } catch (e: Exception) { error = e.message ?: "Unable to read PDF." }
                 finally { processing = false }
             }
@@ -593,6 +624,7 @@ fun AddPagesPdfScreen(onNavigateBack: () -> Unit) {
     var processing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
+    var editingExtraIdx by remember { mutableStateOf<Int?>(null) }
 
     val basePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -623,7 +655,7 @@ fun AddPagesPdfScreen(onNavigateBack: () -> Unit) {
         if (it.isNotEmpty()) extraImages = extraImages + it
     }
 
-    ToolScaffold("Add Pages to PDF", "Insert images or PDF pages anywhere", onNavigateBack, snackbar) {
+    ToolScaffold("Add Pages to PDF", "Insert edited images or PDF pages anywhere", onNavigateBack, snackbar) {
         ErrorBannerCard(message = error, onDismiss = { error = null })
         PdfPickerSection(basePdf, null) { basePicker.launch(arrayOf("application/pdf")) }
 
@@ -643,7 +675,41 @@ fun AddPagesPdfScreen(onNavigateBack: () -> Unit) {
                     Text("PDF to insert: ${extraPdf!!.displayName} (${extraPdf!!.pageCount} pages)", style = MaterialTheme.typography.bodySmall)
                 }
                 if (extraImages.isNotEmpty()) {
-                    Text("Images to insert: ${extraImages.size} image(s)", style = MaterialTheme.typography.bodySmall)
+                    Text("Images to insert (${extraImages.size}) — crop or rotate before adding:", style = MaterialTheme.typography.bodySmall)
+                    extraImages.forEachIndexed { idx, imgUri ->
+                        val name = remember(imgUri) { ToolkitExportHelper.queryDisplayName(context, imgUri, "Image ${idx + 1}") }
+                        PdfEditableImageRow(
+                            index = idx,
+                            uri = imgUri,
+                            label = "${idx + 1}. $name",
+                            canMoveUp = idx > 0,
+                            canMoveDown = idx < extraImages.lastIndex,
+                            onEdit = { editingExtraIdx = idx },
+                            onQuickRotate = {
+                                scope.launch {
+                                    val rotated = quickRotateImageUri(context, imgUri)
+                                    if (rotated != null) {
+                                        extraImages = extraImages.toMutableList().apply { set(idx, rotated) }
+                                    }
+                                }
+                            },
+                            onMoveUp = { extraImages = extraImages.toMutableList().apply { val x = removeAt(idx); add(idx - 1, x) } },
+                            onMoveDown = { extraImages = extraImages.toMutableList().apply { val x = removeAt(idx); add(idx + 1, x) } },
+                            onRemove = { extraImages = extraImages.toMutableList().apply { removeAt(idx) } }
+                        )
+                    }
+                }
+                val addEditIdx = editingExtraIdx
+                if (addEditIdx != null && addEditIdx in extraImages.indices) {
+                    QuickImageEditDialog(
+                        sourceUri = extraImages[addEditIdx],
+                        title = "Edit & Crop Inserted Image ${addEditIdx + 1}",
+                        onDismiss = { editingExtraIdx = null },
+                        onApplied = { editedUri ->
+                            editingExtraIdx = null
+                            extraImages = extraImages.toMutableList().apply { set(addEditIdx, editedUri) }
+                        }
+                    )
                 }
                 OutlinedTextField(
                     value = insertPosText,
@@ -859,8 +925,6 @@ fun RotatePdfScreen(onNavigateBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) { onDispose { preview?.takeIf { !it.isRecycled }?.recycle() } }
-
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -872,7 +936,7 @@ fun RotatePdfScreen(onNavigateBack: () -> Unit) {
                 }
                 picked = loaded; selectedPages = emptySet(); results = emptyList()
                 customName = "${ImageStorageRepository.stripExtension(loaded.displayName)}_rotated"
-                preview?.takeIf { !it.isRecycled }?.recycle(); preview = bmp
+                preview = bmp
             }
         }
     }
@@ -1219,3 +1283,109 @@ internal fun ReorderableItemRow(
         }
     }
 }
+
+@Composable
+private fun PdfEditableImageRow(
+    index: Int,
+    uri: Uri,
+    label: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onEdit: () -> Unit,
+    onQuickRotate: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val context = LocalContext.current
+    var thumb by remember(uri) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(uri) {
+        thumb = withContext(Dispatchers.IO) {
+            runCatching { ImageToolkitEngine.decodeBoundedBitmap(context, uri, 160) }.getOrNull()
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val bmp = thumb
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Page ${index + 1} thumbnail",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Image,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.DeleteOutline, "Remove page ${index + 1}", Modifier.size(18.dp))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onEdit,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).height(40.dp)
+                ) {
+                    Icon(Icons.Outlined.Crop, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Edit & Crop", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+                IconButton(onClick = onQuickRotate, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Rotate90DegreesCw, "Rotate page ${index + 1} 90 degrees", Modifier.size(18.dp))
+                }
+                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.ArrowUpward, "Move up", Modifier.size(18.dp))
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.ArrowDownward, "Move down", Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+

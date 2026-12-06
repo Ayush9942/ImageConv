@@ -67,7 +67,6 @@ import com.example.R
 import com.example.data.ThemeMode
 import com.example.data.ToolkitExportHelper
 import com.example.ui.glass.GlassTone
-import com.example.ui.glass.LiquidAmbientBackground
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
@@ -75,8 +74,6 @@ import com.example.ui.glass.LiquidGlassTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.update.AppUpdateChecker
 import com.example.update.UpdateCheckState
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,17 +107,11 @@ fun SettingsScreen(
         }
     }
 
-    val scrollBackdrop = rememberLayerBackdrop()
-
     Box(modifier = modifier.fillMaxSize()) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(scrollBackdrop),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -169,12 +160,12 @@ fun SettingsScreen(
         LiquidGlassTopBar(
             title = stringResource(R.string.settings_title),
             subtitle = stringResource(R.string.app_name),
-            backdrop = scrollBackdrop,
+            backdrop = null,
             navigationIcon = if (showBackButton) {
                 {
                     LiquidGlassIconButton(
                         onClick = onNavigateBack,
-                        backdrop = scrollBackdrop,
+                        backdrop = null,
                         modifier = Modifier.testTag("settings_back_button")
                     ) {
                         Icon(

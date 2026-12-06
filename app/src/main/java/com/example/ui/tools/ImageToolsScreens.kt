@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -90,11 +91,14 @@ import com.example.tools.image.ImageFilterPreset
 import com.example.tools.image.ImageToolkitEngine
 import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.ProcessingBanner
+import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.components.quickRotateImageUri
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
@@ -120,10 +124,7 @@ fun ImageCompressorScreen(onNavigateBack: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
-
-    DisposableEffect(Unit) {
-        onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() }
-    }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     val loadPreview: (List<Uri>) -> Unit = { uris ->
         selectedUris = uris
@@ -138,7 +139,6 @@ fun ImageCompressorScreen(onNavigateBack: () -> Unit) {
             val bmp = withContext(Dispatchers.IO) {
                 uris.firstOrNull()?.let { ImageToolkitEngine.decodeBoundedBitmap(context, it, 900) }
             }
-            previewBitmap?.takeIf { !it.isRecycled }?.recycle()
             previewBitmap = bmp
         }
     }
@@ -202,7 +202,51 @@ fun ImageCompressorScreen(onNavigateBack: () -> Unit) {
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { editingIndex = 0 },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(46.dp).testTag("compressor_edit_crop_button")
+                    ) {
+                        Icon(Icons.Outlined.Crop, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (selectedUris.size > 1) "Edit First Image" else "Edit & Crop")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val first = selectedUris.firstOrNull() ?: return@OutlinedButton
+                            scope.launch {
+                                val rotated = quickRotateImageUri(context, first)
+                                if (rotated != null) {
+                                    loadPreview(selectedUris.mapIndexed { i, u -> if (i == 0) rotated else u })
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(46.dp)
+                    ) {
+                        Icon(Icons.Outlined.Rotate90DegreesCw, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("90°")
+                    }
+                }
             }
+        }
+
+        val compEditIdx = editingIndex
+        if (compEditIdx != null && compEditIdx in selectedUris.indices) {
+            QuickImageEditDialog(
+                sourceUri = selectedUris[compEditIdx],
+                title = "Edit & Crop Before Compressing",
+                onDismiss = { editingIndex = null },
+                onApplied = { editedUri ->
+                    editingIndex = null
+                    loadPreview(selectedUris.mapIndexed { i, u -> if (i == compEditIdx) editedUri else u })
+                }
+            )
         }
 
         if (selectedUris.isNotEmpty()) {
@@ -342,10 +386,7 @@ fun ImageResizerScreen(onNavigateBack: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
-
-    DisposableEffect(Unit) {
-        onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() }
-    }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     val loadSelection: (List<Uri>) -> Unit = { uris ->
         selectedUris = uris
@@ -366,7 +407,6 @@ fun ImageResizerScreen(onNavigateBack: () -> Unit) {
                 origHeight = info.second
                 widthText = origWidth.toString()
                 heightText = origHeight.toString()
-                previewBitmap?.takeIf { !it.isRecycled }?.recycle()
                 previewBitmap = info.third
                 customName = if (uris.size == 1) {
                     "${ImageStorageRepository.stripExtension(ToolkitExportHelper.queryDisplayName(context, uris.first(), "image"))}_resized"
@@ -421,7 +461,51 @@ fun ImageResizerScreen(onNavigateBack: () -> Unit) {
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { editingIndex = 0 },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(46.dp).testTag("resizer_edit_crop_button")
+                    ) {
+                        Icon(Icons.Outlined.Crop, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (selectedUris.size > 1) "Edit First Image" else "Edit & Crop")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val first = selectedUris.firstOrNull() ?: return@OutlinedButton
+                            scope.launch {
+                                val rotated = quickRotateImageUri(context, first)
+                                if (rotated != null) {
+                                    loadSelection(selectedUris.mapIndexed { i, u -> if (i == 0) rotated else u })
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(46.dp)
+                    ) {
+                        Icon(Icons.Outlined.Rotate90DegreesCw, null, Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("90°")
+                    }
+                }
             }
+        }
+
+        val resEditIdx = editingIndex
+        if (resEditIdx != null && resEditIdx in selectedUris.indices) {
+            QuickImageEditDialog(
+                sourceUri = selectedUris[resEditIdx],
+                title = "Edit & Crop Before Resizing",
+                onDismiss = { editingIndex = null },
+                onApplied = { editedUri ->
+                    editingIndex = null
+                    loadSelection(selectedUris.mapIndexed { i, u -> if (i == resEditIdx) editedUri else u })
+                }
+            )
         }
 
         if (selectedUris.isNotEmpty()) {
@@ -593,16 +677,10 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var exportResult by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            editedPreview?.takeIf { it !== basePreview && !it.isRecycled }?.recycle()
-            basePreview?.takeIf { !it.isRecycled }?.recycle()
-        }
-    }
-
-    // Recompute live preview whenever edit parameters change
+    // Recompute live preview with short debounce so dragging sliders stays silky 60fps
     LaunchedEffect(basePreview, params, cropMode) {
         val base = basePreview ?: return@LaunchedEffect
+        delay(35)
         val previewParams = if (cropMode) {
             params.copy(cropLeft = 0f, cropTop = 0f, cropRight = 1f, cropBottom = 1f)
         } else {
@@ -612,11 +690,7 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
             runCatching { ImageToolkitEngine.applyEdits(base, previewParams) }.getOrNull()
         }
         if (rendered != null) {
-            val old = editedPreview
             editedPreview = rendered
-            if (old != null && old !== base && old !== rendered && !old.isRecycled) {
-                old.recycle()
-            }
         }
     }
 
@@ -635,9 +709,7 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
             if (bmp == null) {
                 errorMsg = "Could not load selected image."
             } else {
-                val oldBase = basePreview
                 basePreview = bmp
-                if (oldBase != null && oldBase !== bmp && !oldBase.isRecycled) oldBase.recycle()
             }
         }
     }
@@ -1054,10 +1126,6 @@ fun ExifEditorScreen(onNavigateBack: () -> Unit) {
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) {
-        onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() }
-    }
-
     val loadImage: (Uri) -> Unit = { uri ->
         selectedUri = uri
         results = emptyList()
@@ -1072,7 +1140,6 @@ fun ExifEditorScreen(onNavigateBack: () -> Unit) {
                     m to b
                 }
                 metadata = exif
-                previewBitmap?.takeIf { !it.isRecycled }?.recycle()
                 previewBitmap = bmp
             } catch (e: Exception) {
                 errorMsg = e.message ?: "Unable to read image metadata."

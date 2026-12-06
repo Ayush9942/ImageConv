@@ -77,7 +77,6 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
             }
             try {
                 val info = converter.inspectImage(uri)
-                val previousPreview = _uiState.value.selectedImage?.previewBitmap
                 val suggestedFormat = info.detectedFormat.suggestedTargetFormat()
 
                 _uiState.update { current ->
@@ -87,10 +86,6 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
                         customFileName = info.baseName,
                         status = ConversionStatus.Idle
                     )
-                }
-
-                if (previousPreview != null && previousPreview !== info.previewBitmap && !previousPreview.isRecycled) {
-                    previousPreview.recycle()
                 }
             } catch (e: ImageConversionException) {
                 _uiState.update {
@@ -105,6 +100,52 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
                     it.copy(
                         status = ConversionStatus.Error(
                             "Could not read the selected file. Please select a valid image."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Replaces the active image with an inline edited/cropped copy while preserving
+     * the user's chosen output format, quality, and custom output filename.
+     */
+    fun onEditedImageApplied(editedUri: Uri) {
+        activeJob?.cancel()
+        val preservedFormat = _uiState.value.selectedOutputFormat
+        val preservedQuality = _uiState.value.quality
+        val preservedName = _uiState.value.customFileName
+        val preservedDisplayName = _uiState.value.selectedImage?.displayName
+
+        activeJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    status = ConversionStatus.LoadingImage,
+                    pendingGalleryPermissionRetry = false
+                )
+            }
+            try {
+                val info = converter.inspectImage(editedUri)
+                val updatedInfo = if (!preservedDisplayName.isNullOrBlank()) {
+                    info.copy(displayName = preservedDisplayName)
+                } else {
+                    info
+                }
+                _uiState.update { current ->
+                    current.copy(
+                        selectedImage = updatedInfo,
+                        selectedOutputFormat = preservedFormat,
+                        quality = preservedQuality,
+                        customFileName = preservedName.ifBlank { info.baseName },
+                        status = ConversionStatus.Idle
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        status = ConversionStatus.Error(
+                            e.message ?: "Unable to apply edited image."
                         )
                     )
                 }
@@ -280,15 +321,11 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
 
     fun clearSelection() {
         activeJob?.cancel()
-        val oldPreview = _uiState.value.selectedImage?.previewBitmap
         _uiState.update { current ->
             PixelConvertUiState(themeMode = current.themeMode)
         }
         viewModelScope.launch(Dispatchers.IO) {
             converter.clearTemporaryCache()
-        }
-        if (oldPreview != null && !oldPreview.isRecycled) {
-            oldPreview.recycle()
         }
     }
 
@@ -304,10 +341,6 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         super.onCleared()
-        val preview = _uiState.value.selectedImage?.previewBitmap
-        if (preview != null && !preview.isRecycled) {
-            preview.recycle()
-        }
         converter.clearTemporaryCache()
     }
 }

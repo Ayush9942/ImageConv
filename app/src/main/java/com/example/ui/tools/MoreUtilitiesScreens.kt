@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Palette
@@ -83,6 +84,7 @@ import com.example.tools.image.ImageToolkitEngine
 import com.example.tools.utilities.MoreUtilitiesEngine
 import com.example.tools.utilities.SampledColorInfo
 import com.example.ui.components.ProcessingBanner
+import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
@@ -104,41 +106,48 @@ fun OcrExtractorScreen(onNavigateBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
 
     var sourceLabel by remember { mutableStateOf<String?>(null) }
+    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var showQuickEditor by remember { mutableStateOf(false) }
     var extractedText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var exportName by remember { mutableStateOf("ImageConv_OCR") }
     var exportFile by remember { mutableStateOf<ExportableFile?>(null) }
 
+    val runImageOcr: (Uri, String?) -> Unit = { uri, labelOverride ->
+        selectedImageUri = uri
+        scope.launch {
+            busy = true
+            progress = 0.2f
+            exportFile = null
+            sourceLabel = labelOverride ?: ToolkitExportHelper.queryDisplayName(context, uri, "Image")
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (bmp, _) = ImageToolkitEngine.decodeFullBitmap(context, uri, maxDimension = 2200)
+                    try {
+                        MoreUtilitiesEngine.extractTextFromBitmap(bmp)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                }
+            }
+            busy = false
+            res.onSuccess { text ->
+                extractedText = text.ifBlank { "" }
+                if (text.isBlank()) {
+                    snackbar.showSnackbar("No readable text found in this image.")
+                }
+            }.onFailure {
+                snackbar.showSnackbar(it.message ?: "OCR failed.")
+            }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                busy = true
-                progress = 0.2f
-                exportFile = null
-                sourceLabel = ToolkitExportHelper.queryDisplayName(context, uri, "Image")
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val (bmp, _) = ImageToolkitEngine.decodeFullBitmap(context, uri, maxDimension = 2200)
-                        try {
-                            MoreUtilitiesEngine.extractTextFromBitmap(bmp)
-                        } finally {
-                            if (!bmp.isRecycled) bmp.recycle()
-                        }
-                    }
-                }
-                busy = false
-                res.onSuccess { text ->
-                    extractedText = text.ifBlank { "" }
-                    if (text.isBlank()) {
-                        snackbar.showSnackbar("No readable text found in this image.")
-                    }
-                }.onFailure {
-                    snackbar.showSnackbar(it.message ?: "OCR failed.")
-                }
-            }
+            runImageOcr(uri, null)
         }
     }
 
@@ -222,6 +231,31 @@ fun OcrExtractorScreen(onNavigateBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (selectedImageUri != null) {
+                OutlinedButton(
+                    onClick = { showQuickEditor = true },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("ocr_crop_rescan_button")
+                ) {
+                    Icon(Icons.Outlined.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Crop / Enhance & Re-scan Image")
+                }
+            }
+        }
+
+        val ocrEditUri = selectedImageUri
+        if (showQuickEditor && ocrEditUri != null) {
+            QuickImageEditDialog(
+                sourceUri = ocrEditUri,
+                title = "Crop & Enhance for OCR",
+                onDismiss = { showQuickEditor = false },
+                onApplied = { editedUri ->
+                    showQuickEditor = false
+                    runImageOcr(editedUri, "${sourceLabel ?: "Image"} (cropped)")
+                }
+            )
         }
 
         if (extractedText.isNotBlank()) {
@@ -323,6 +357,8 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
 
     var encodeMode by remember { mutableStateOf(true) }
     var includeDataUri by remember { mutableStateOf(true) }
+    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var showQuickEditor by remember { mutableStateOf(false) }
     var encodedText by remember { mutableStateOf("") }
     var rawBytesSize by remember { mutableStateOf(0L) }
     var encodedExport by remember { mutableStateOf<ExportableFile?>(null) }
@@ -334,26 +370,31 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
     var decodedExport by remember { mutableStateOf<ExportableFile?>(null) }
     var busy by remember { mutableStateOf(false) }
 
+    val encodeImageUri: (Uri) -> Unit = { uri ->
+        selectedImageUri = uri
+        scope.launch {
+            busy = true
+            encodedExport = null
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    MoreUtilitiesEngine.encodeImageUriToBase64(context, uri, includeDataUri)
+                }
+            }
+            busy = false
+            res.onSuccess { (b64, size) ->
+                encodedText = b64
+                rawBytesSize = size
+            }.onFailure {
+                snackbar.showSnackbar(it.message ?: "Encoding failed.")
+            }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                busy = true
-                encodedExport = null
-                val res = withContext(Dispatchers.IO) {
-                    runCatching {
-                        MoreUtilitiesEngine.encodeImageUriToBase64(context, uri, includeDataUri)
-                    }
-                }
-                busy = false
-                res.onSuccess { (b64, size) ->
-                    encodedText = b64
-                    rawBytesSize = size
-                }.onFailure {
-                    snackbar.showSnackbar(it.message ?: "Encoding failed.")
-                }
-            }
+            encodeImageUri(uri)
         }
     }
 
@@ -417,6 +458,32 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
                     Icon(Icons.Outlined.Image, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Pick Image to Encode")
+                }
+
+                if (selectedImageUri != null) {
+                    OutlinedButton(
+                        onClick = { showQuickEditor = true },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("base64_edit_crop_button")
+                    ) {
+                        Icon(Icons.Outlined.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit & Crop Image Before Encoding")
+                    }
+                }
+
+                val b64EditUri = selectedImageUri
+                if (showQuickEditor && b64EditUri != null) {
+                    QuickImageEditDialog(
+                        sourceUri = b64EditUri,
+                        title = "Edit & Crop for Base64",
+                        onDismiss = { showQuickEditor = false },
+                        onApplied = { editedUri ->
+                            showQuickEditor = false
+                            encodeImageUri(editedUri)
+                        }
+                    )
                 }
 
                 if (encodedText.isNotEmpty()) {

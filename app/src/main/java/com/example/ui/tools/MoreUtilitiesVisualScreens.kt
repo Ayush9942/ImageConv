@@ -31,9 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Rotate90DegreesCw
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ZoomIn
@@ -42,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -88,9 +91,11 @@ import com.example.tools.image.ImageToolkitEngine
 import com.example.tools.utilities.MoreUtilitiesEngine
 import com.example.tools.utilities.SvgMetadata
 import com.example.ui.components.ProcessingBanner
+import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.components.quickRotateImageUri
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -373,6 +378,7 @@ fun ContactSheetScreen(onNavigateBack: () -> Unit) {
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     var exportItem by remember { mutableStateOf<ExportableFile?>(null) }
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     val multiPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(30)
@@ -386,7 +392,7 @@ fun ContactSheetScreen(onNavigateBack: () -> Unit) {
 
     ToolScaffold(
         title = "Image Contact Sheet",
-        subtitle = "Arrange multiple photos into a clean printable grid",
+        subtitle = "Crop, arrange & export multiple photos as a printable grid",
         onNavigateBack = onNavigateBack,
         snackbarHostState = snackbar
     ) {
@@ -412,6 +418,65 @@ fun ContactSheetScreen(onNavigateBack: () -> Unit) {
                     else "${selectedUris.size} Images Selected — Change"
                 )
             }
+
+            if (selectedUris.isNotEmpty()) {
+                selectedUris.forEachIndexed { idx, uri ->
+                    val displayName = remember(uri) {
+                        ToolkitExportHelper.queryDisplayName(context, uri, "Photo ${idx + 1}")
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${idx + 1}. $displayName",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { editingIndex = idx }) {
+                                Icon(Icons.Outlined.Crop, contentDescription = "Edit and crop photo ${idx + 1}", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        val rotated = quickRotateImageUri(context, uri)
+                                        if (rotated != null) {
+                                            selectedUris = selectedUris.toMutableList().apply { set(idx, rotated) }
+                                            previewBitmap = null
+                                            exportItem = null
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Outlined.Rotate90DegreesCw, contentDescription = "Rotate photo ${idx + 1}", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val sheetEditIdx = editingIndex
+        if (sheetEditIdx != null && sheetEditIdx in selectedUris.indices) {
+            QuickImageEditDialog(
+                sourceUri = selectedUris[sheetEditIdx],
+                title = "Edit & Crop Photo ${sheetEditIdx + 1}",
+                onDismiss = { editingIndex = null },
+                onApplied = { editedUri ->
+                    editingIndex = null
+                    selectedUris = selectedUris.toMutableList().apply { set(sheetEditIdx, editedUri) }
+                    previewBitmap = null
+                    exportItem = null
+                }
+            )
         }
 
         if (selectedUris.isNotEmpty()) {

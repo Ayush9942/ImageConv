@@ -87,7 +87,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ThemeMode
 import com.example.ui.glass.GlassTone
-import com.example.ui.glass.LiquidAmbientBackground
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
@@ -95,8 +94,6 @@ import com.example.ui.glass.LiquidGlassTopBar
 import com.example.update.AppUpdateChecker
 import com.example.update.AppUpdateInfo
 import com.example.update.UpdateCheckState
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 const val ROUTE_TOOLS = "tools_hub"
 const val ROUTE_SETTINGS = "settings"
@@ -380,7 +377,7 @@ fun ToolsHubScreen(
 
     val filteredTools = remember(searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) ALL_TOOLS
+        if (q.isEmpty()) ALL_TOOLS.filter { it.category != ToolCategory.PDF }
         else ALL_TOOLS.filter {
             it.title.lowercase().contains(q) ||
                 it.subtitle.lowercase().contains(q) ||
@@ -389,16 +386,10 @@ fun ToolsHubScreen(
         }
     }
 
-    // Live scroll backdrop so the floating Liquid Glass Top Bar refracts scrolling cards
-    val scrollBackdrop = rememberLayerBackdrop()
-
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(scrollBackdrop)
+            modifier = Modifier.fillMaxSize()
         ) {
-            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
 
             val columns = when {
                 maxWidth >= 900.dp -> 4
@@ -453,7 +444,7 @@ fun ToolsHubScreen(
                             onValueChange = { searchQuery = it },
                             placeholder = {
                                 Text(
-                                    text = "Search 25 image, PDF & scan tools…",
+                                    text = "Search image, scan & utility tools…",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
@@ -547,11 +538,11 @@ fun ToolsHubScreen(
             }
         }
 
-        // Floating Liquid Glass Top App Bar refracting live scrolling cards underneath
+        // Top App Bar (zero nested layerBackdrop for smooth 60-120 FPS scrolling)
         LiquidGlassTopBar(
             title = stringResource(R.string.app_name),
             subtitle = stringResource(R.string.app_subtitle),
-            backdrop = scrollBackdrop,
+            backdrop = null,
             navigationIcon = {
                 Box(
                     modifier = Modifier
@@ -570,7 +561,7 @@ fun ToolsHubScreen(
             actions = {
                 LiquidGlassIconButton(
                     onClick = onCycleTheme,
-                    backdrop = scrollBackdrop,
+                    backdrop = null,
                     modifier = Modifier.testTag("hub_theme_toggle_button")
                 ) {
                     Icon(

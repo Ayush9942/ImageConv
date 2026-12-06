@@ -44,8 +44,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +71,9 @@ import com.example.ui.components.FormatDirectionBar
 import com.example.ui.components.OutputFileNameCard
 import com.example.ui.components.OutputFormatSelectorCard
 import com.example.ui.components.QualitySliderCard
+import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.StudioPreviewCard
+import com.example.ui.components.quickRotateImageUri
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidAmbientBackground
 import com.example.ui.glass.LiquidGlassCard
@@ -91,6 +95,7 @@ fun PixelConvertScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showQuickEditor by remember { mutableStateOf(false) }
 
     BackHandler(enabled = uiState.selectedImage != null) {
         viewModel.clearSelection()
@@ -201,6 +206,18 @@ fun PixelConvertScreen(
                             onPickFromGallery = launchGalleryPicker,
                             onBrowseFiles = launchFileManager,
                             onClearSelection = viewModel::clearSelection,
+                            onEditImage = { showQuickEditor = true },
+                            onQuickRotate = {
+                                val srcUri = uiState.selectedImage?.uri ?: return@WorkbenchContent
+                                scope.launch {
+                                    val rotated = quickRotateImageUri(context, srcUri)
+                                    if (rotated != null) {
+                                        viewModel.onEditedImageApplied(rotated)
+                                    } else {
+                                        snackbarHostState.showSnackbar("Unable to rotate image.")
+                                    }
+                                }
+                            },
                             onFormatSelected = viewModel::onOutputFormatSelected,
                             onQualityChange = viewModel::onQualityChanged,
                             onFileNameChange = viewModel::onFileNameChanged,
@@ -223,6 +240,19 @@ fun PixelConvertScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
+        }
+
+        val activeEditUri = uiState.selectedImage?.uri
+        if (showQuickEditor && activeEditUri != null) {
+            QuickImageEditDialog(
+                sourceUri = activeEditUri,
+                title = "Edit & Crop Before Converting",
+                onDismiss = { showQuickEditor = false },
+                onApplied = { editedUri ->
+                    showQuickEditor = false
+                    viewModel.onEditedImageApplied(editedUri)
+                }
+            )
         }
 
         LiquidGlassTopBar(
@@ -292,6 +322,8 @@ private fun WorkbenchContent(
     onPickFromGallery: () -> Unit,
     onBrowseFiles: () -> Unit,
     onClearSelection: () -> Unit,
+    onEditImage: () -> Unit,
+    onQuickRotate: () -> Unit,
     onFormatSelected: (OutputFormat) -> Unit,
     onQualityChange: (Int) -> Unit,
     onFileNameChange: (String) -> Unit,
@@ -313,7 +345,9 @@ private fun WorkbenchContent(
                 selectedOutputFormat = uiState.selectedOutputFormat,
                 onPickFromGallery = onPickFromGallery,
                 onBrowseFiles = onBrowseFiles,
-                onClearSelection = onClearSelection
+                onClearSelection = onClearSelection,
+                onEditImage = onEditImage,
+                onQuickRotate = onQuickRotate
             )
             FormatDirectionBar(
                 sourceFormat = selected.detectedFormat,

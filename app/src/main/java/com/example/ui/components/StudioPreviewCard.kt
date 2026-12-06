@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,12 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Storage
@@ -46,6 +50,7 @@ import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.SelectedImageInfo
 import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.glass.isDarkGlassTheme
@@ -63,6 +68,8 @@ fun StudioPreviewCard(
     onPickFromGallery: () -> Unit,
     onBrowseFiles: () -> Unit,
     onClearSelection: () -> Unit,
+    onEditImage: (() -> Unit)? = null,
+    onQuickRotate: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val showWhiteMattePreview = imageInfo.hasTransparency && !selectedOutputFormat.supportsTransparency
@@ -198,6 +205,61 @@ fun StudioPreviewCard(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
+                    }
+                }
+            }
+
+            // Inline Quick Edit & Crop bar directly inside the Format Converter preview
+            if (onEditImage != null || onQuickRotate != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onEditImage != null) {
+                        LiquidGlassButton(
+                            onClick = onEditImage,
+                            tone = GlassTone.Cobalt,
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("converter_edit_crop_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Crop,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Edit & Crop",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (onQuickRotate != null) {
+                        LiquidGlassButton(
+                            onClick = onQuickRotate,
+                            tone = GlassTone.Neutral,
+                            cornerRadius = 14.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.testTag("converter_quick_rotate_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Rotate90DegreesCw,
+                                contentDescription = "Rotate 90 degrees",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Rotate 90°",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

@@ -86,8 +86,6 @@ import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassChip
 import com.example.ui.glass.LiquidGlassFloatingBar
 import com.example.ui.glass.LiquidGlassIconButton
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -144,15 +142,12 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
 
-    DisposableEffect(Unit) { onDispose { pageBitmap?.takeIf { !it.isRecycled }?.recycle() } }
-
     LaunchedEffect(pdfFile, currentPage) {
         val file = pdfFile ?: return@LaunchedEffect
         val rendered = withContext(Dispatchers.IO) {
             runCatching { PdfToolkitEngine.renderPageBitmap(file, currentPage, 900) }.getOrNull()
         }
         if (rendered != null) {
-            pageBitmap?.takeIf { !it.isRecycled }?.recycle()
             pageBitmap = rendered
         }
     }
@@ -223,7 +218,6 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         runCatching { PdfToolkitEngine.renderPageBitmap(out.file, currentPage, 900) }.getOrNull()
                     }
                     if (updatedBmp != null) {
-                        pageBitmap?.takeIf { !it.isRecycled }?.recycle()
                         pageBitmap = updatedBmp
                     }
                 } catch (e: Exception) {
@@ -295,7 +289,6 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
 
         if (pdfFile != null) {
             // Interactive PDF Page Preview with Floating Glass Page Navigation Capsule
-            val pageBackdrop = rememberLayerBackdrop()
             LiquidGlassCard(
                 cornerRadius = 26.dp,
                 tone = GlassTone.Neutral,
@@ -322,7 +315,6 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .layerBackdrop(pageBackdrop)
                                 .pointerInput(Unit) {
                                     detectTapGestures { offset ->
                                         textNormX = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.85f)
@@ -362,9 +354,9 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             }
                         }
 
-                        // Floating Glass Page Switcher refracting the PDF page behind it
+                        // Floating Glass Page Switcher over the PDF page
                         LiquidGlassFloatingBar(
-                            backdrop = pageBackdrop,
+                            backdrop = null,
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -373,7 +365,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             LiquidGlassIconButton(
                                 onClick = { if (currentPage > 0) currentPage-- },
                                 enabled = currentPage > 0,
-                                backdrop = pageBackdrop
+                                backdrop = null
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
@@ -390,7 +382,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             LiquidGlassIconButton(
                                 onClick = { if (currentPage < pageCount - 1) currentPage++ },
                                 enabled = currentPage < pageCount - 1,
-                                backdrop = pageBackdrop
+                                backdrop = null
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowForward,
