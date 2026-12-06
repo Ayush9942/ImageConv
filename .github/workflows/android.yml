@@ -32,9 +32,11 @@ jobs:
       - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure debug keystore exists
+      - name: Restore permanent debug keystore
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -46,9 +48,15 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Ensure release keystore exists for CI build
+      - name: Restore permanent release keystore from GitHub Secret
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f my-upload-key.jks ]; then
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
+            echo "Restored permanent release keystore from RELEASE_KEYSTORE_BASE64 secret."
+          elif [ ! -f my-upload-key.jks ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set. Generating a temporary key (future updates will conflict until you add the secret)."
             keytool -genkeypair -v \
               -keystore my-upload-key.jks \
               -storepass android \
