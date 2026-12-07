@@ -22,25 +22,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.AddToPhotos
-import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Compress
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MergeType
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +63,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.ThemeMode
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
@@ -223,17 +222,12 @@ private val PDF_TOOLS = listOf(
  */
 @Composable
 fun PdfHubScreen(
-    themeMode: ThemeMode,
-    onCycleTheme: () -> Unit,
     onOpenTool: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    hasAvailableUpdate: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val themeIcon = when (themeMode) {
-        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
-        ThemeMode.LIGHT -> Icons.Outlined.LightMode
-        ThemeMode.DARK -> Icons.Outlined.DarkMode
-    }
 
     val filteredTools = remember(searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -432,16 +426,24 @@ fun PdfHubScreen(
             },
             actions = {
                 LiquidGlassIconButton(
-                    onClick = onCycleTheme,
+                    onClick = onOpenSettings,
                     backdrop = null,
-                    modifier = Modifier.testTag("pdf_hub_theme_toggle_button")
+                    modifier = Modifier.testTag("pdf_hub_settings_button")
                 ) {
-                    Icon(
-                        imageVector = themeIcon,
-                        contentDescription = stringResource(R.string.theme_toggle_cd),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    BadgedBox(
+                        badge = {
+                            if (hasAvailableUpdate) {
+                                Badge(containerColor = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = stringResource(R.string.settings_cd),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             },
             modifier = Modifier.align(Alignment.TopCenter)

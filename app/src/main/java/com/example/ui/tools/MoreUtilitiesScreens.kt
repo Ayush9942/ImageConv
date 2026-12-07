@@ -18,24 +18,29 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -76,6 +81,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
@@ -88,6 +95,10 @@ import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -721,6 +732,7 @@ fun ColorPickerScreen(onNavigateBack: () -> Unit) {
     var crosshairNorm by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
     var sampledColor by remember { mutableStateOf<SampledColorInfo?>(null) }
     var palette by remember { mutableStateOf<List<SampledColorInfo>>(emptyList()) }
+    var fullScreenSampler by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -828,6 +840,22 @@ fun ColorPickerScreen(onNavigateBack: () -> Unit) {
                             drawCircle(color = Color.White, radius = 22f, center = Offset(cx, cy), style = Stroke(width = 5f))
                             drawCircle(color = swatch, radius = 14f, center = Offset(cx, cy))
                         }
+
+                        LiquidGlassIconButton(
+                            onClick = { fullScreenSampler = true },
+                            backdrop = null,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .testTag("color_picker_fullscreen_button")
+                        ) {
+                            Icon(
+                                Icons.Outlined.Fullscreen,
+                                contentDescription = "Sample pixels full screen",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -894,6 +922,153 @@ fun ColorPickerScreen(onNavigateBack: () -> Unit) {
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                     maxLines = 1
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val fsBmp = bitmap
+    if (fullScreenSampler && fsBmp != null && !fsBmp.isRecycled) {
+        Dialog(
+            onDismissRequest = { fullScreenSampler = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF060911))
+                    .testTag("color_picker_fullscreen_dialog")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassIconButton(
+                        onClick = { fullScreenSampler = false },
+                        backdrop = null
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Exit full screen sampler", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        text = "Full-Screen Eyedropper",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                ) {
+                    val boxW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                    val boxH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+                    val bmpW = fsBmp.width.coerceAtLeast(1).toFloat()
+                    val bmpH = fsBmp.height.coerceAtLeast(1).toFloat()
+                    val fitScale = min(boxW / bmpW, boxH / bmpH)
+                    val drawW = bmpW * fitScale
+                    val drawH = bmpH * fitScale
+                    val offX = (boxW - drawW) / 2f
+                    val offY = (boxH - drawH) / 2f
+
+                    val sampleAt: (Offset) -> Unit = { pos ->
+                        val nx = ((pos.x - offX) / drawW).coerceIn(0f, 1f)
+                        val ny = ((pos.y - offY) / drawH).coerceIn(0f, 1f)
+                        crosshairNorm = Offset(nx, ny)
+                        val px = (nx * (fsBmp.width - 1)).roundToInt().coerceIn(0, fsBmp.width - 1)
+                        val py = (ny * (fsBmp.height - 1)).roundToInt().coerceIn(0, fsBmp.height - 1)
+                        sampledColor = MoreUtilitiesEngine.describeColor(fsBmp.getPixel(px, py))
+                    }
+
+                    Image(
+                        bitmap = fsBmp.asImageBitmap(),
+                        contentDescription = "Full screen image for color sampling",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(fsBmp, drawW, drawH, offX, offY) {
+                                detectTapGestures { offset -> sampleAt(offset) }
+                            }
+                            .pointerInput(fsBmp, drawW, drawH, offX, offY) {
+                                detectDragGestures { change, _ ->
+                                    change.consume()
+                                    sampleAt(change.position)
+                                }
+                            }
+                    ) {
+                        val cx = offX + crosshairNorm.x * drawW
+                        val cy = offY + crosshairNorm.y * drawH
+                        val swatch = sampledColor?.colorInt?.let { Color(it) } ?: Color.White
+                        drawCircle(color = Color.Black.copy(alpha = 0.75f), radius = 32f, center = Offset(cx, cy), style = Stroke(width = 7f))
+                        drawCircle(color = Color.White, radius = 26f, center = Offset(cx, cy), style = Stroke(width = 5f))
+                        drawCircle(color = swatch, radius = 16f, center = Offset(cx, cy))
+                    }
+                }
+
+                sampledColor?.let { info ->
+                    LiquidGlassCard(
+                        cornerRadius = 22.dp,
+                        tone = GlassTone.Elevated,
+                        backdrop = null,
+                        contentPadding = PaddingValues(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(info.colorInt))
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = info.hex,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "${info.rgbLabel}  •  ${info.hslLabel}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1
+                                )
+                            }
+                            LiquidGlassButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(info.hex))
+                                    scope.launch { snackbar.showSnackbar("Copied ${info.hex}") }
+                                },
+                                tone = GlassTone.Cobalt,
+                                cornerRadius = 14.dp,
+                                backdrop = null,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Copy", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

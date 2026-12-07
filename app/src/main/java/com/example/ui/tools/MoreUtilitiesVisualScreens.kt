@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,22 +18,27 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Rotate90DegreesCw
@@ -82,6 +88,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.caverock.androidsvg.SVG
 import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
@@ -90,12 +98,17 @@ import com.example.data.ToolkitExportHelper
 import com.example.tools.image.ImageToolkitEngine
 import com.example.tools.utilities.MoreUtilitiesEngine
 import com.example.tools.utilities.SvgMetadata
+import com.example.ui.components.FullScreenImageViewerDialog
 import com.example.ui.components.ProcessingBanner
 import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
 import com.example.ui.components.quickRotateImageUri
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassChip
+import com.example.ui.glass.LiquidGlassFloatingBar
+import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -129,6 +142,7 @@ fun ImageComparisonScreen(onNavigateBack: () -> Unit) {
     var imageA by remember { mutableStateOf<CompareImageItem?>(null) }
     var imageB by remember { mutableStateOf<CompareImageItem?>(null) }
     var splitFraction by remember { mutableFloatStateOf(0.5f) }
+    var fullScreenCompare by remember { mutableStateOf(false) }
 
     val loadIntoSlot: (Uri, Boolean) -> Unit = { uri, isFirst ->
         scope.launch {
@@ -294,6 +308,19 @@ fun ImageComparisonScreen(onNavigateBack: () -> Unit) {
                     }
                 }
 
+                OutlinedButton(
+                    onClick = { fullScreenCompare = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .testTag("compare_fullscreen_button")
+                ) {
+                    Icon(Icons.Outlined.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Compare Full Screen")
+                }
+
                 Slider(
                     value = splitFraction,
                     onValueChange = { splitFraction = it },
@@ -326,6 +353,103 @@ fun ImageComparisonScreen(onNavigateBack: () -> Unit) {
                         size = ImageStorageRepository.formatFileSize(b.sizeBytes),
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+    }
+
+    if (fullScreenCompare && imageA != null && imageB != null) {
+        val a = imageA!!
+        val b = imageB!!
+        Dialog(
+            onDismissRequest = { fullScreenCompare = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF060911))
+                    .testTag("compare_fullscreen_dialog")
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures { change, dragAmount ->
+                                change.consume()
+                                val w = size.width.coerceAtLeast(1)
+                                splitFraction = (splitFraction + dragAmount / w).coerceIn(0.02f, 0.98f)
+                            }
+                        }
+                ) {
+                    val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+                    val handleX = (widthPx * splitFraction).roundToInt()
+
+                    Image(
+                        bitmap = b.bitmap.asImageBitmap(),
+                        contentDescription = "After full screen comparison layer",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Image(
+                        bitmap = a.bitmap.asImageBitmap(),
+                        contentDescription = "Before full screen comparison layer",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(HorizontalFractionClipShape(splitFraction))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(handleX - 2, 0) }
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(Color.White)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        border = BorderStroke(2.dp, Color.White),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .offset { IntOffset(handleX - with(density) { 20.dp.roundToPx() }, 0) }
+                            .size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Outlined.SwapHoriz,
+                                contentDescription = "Full screen comparison divider",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Floating Top Bar
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    LiquidGlassIconButton(
+                        onClick = { fullScreenCompare = false },
+                        backdrop = null
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Exit full screen compare", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                            Text("BEFORE (A)", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                        Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                            Text("AFTER (B)", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                    }
                 }
             }
         }
@@ -582,16 +706,38 @@ fun ContactSheetScreen(onNavigateBack: () -> Unit) {
             }
         }
 
+        var fullScreenSheet by remember { mutableStateOf(false) }
+
         previewBitmap?.let { bmp ->
             ToolSectionCard(title = "Contact Sheet Preview") {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Generated contact sheet preview",
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(280.dp)
                         .clip(RoundedCornerShape(14.dp))
+                        .clickable { fullScreenSheet = true }
+                ) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Generated contact sheet preview",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    LiquidGlassIconButton(
+                        onClick = { fullScreenSheet = true },
+                        backdrop = null,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Fullscreen, contentDescription = "View contact sheet full screen", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            if (fullScreenSheet) {
+                FullScreenImageViewerDialog(
+                    bitmap = bmp,
+                    title = fileName.ifBlank { "Contact Sheet" },
+                    subtitle = "${bmp.width} × ${bmp.height} px • Pinch to zoom",
+                    onDismiss = { fullScreenSheet = false }
                 )
             }
         }
@@ -634,6 +780,7 @@ fun SvgViewerScreen(onNavigateBack: () -> Unit) {
     var rawSvgInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var exportItem by remember { mutableStateOf<ExportableFile?>(null) }
+    var fullScreenSvg by remember { mutableStateOf(false) }
 
     val renderLoadedSvg: (SVG, String) -> Unit = { parsed, name ->
         scope.launch {
@@ -792,9 +939,26 @@ fun SvgViewerScreen(onNavigateBack: () -> Unit) {
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
+                            .clickable { fullScreenSvg = true }
                             .padding(16.dp)
                             .graphicsLayer(scaleX = zoom, scaleY = zoom)
                     )
+
+                    LiquidGlassIconButton(
+                        onClick = { fullScreenSvg = true },
+                        backdrop = null,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .testTag("svg_fullscreen_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.Fullscreen,
+                            contentDescription = "Inspect SVG full screen",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 Text(
@@ -892,6 +1056,43 @@ fun SvgViewerScreen(onNavigateBack: () -> Unit) {
                     items = listOf(it),
                     snackbarHostState = snackbar,
                     headline = "Rendered SVG image ready"
+                )
+            }
+
+            if (fullScreenSvg) {
+                FullScreenImageViewerDialog(
+                    bitmap = bmp,
+                    title = svgName.ifBlank { "SVG Vector" },
+                    subtitle = "${meta.widthPx.roundToInt()} × ${meta.heightPx.roundToInt()} • Pinch to zoom",
+                    backgroundColor = when (backdrop) {
+                        SvgBackdrop.WHITE -> Color.White
+                        SvgBackdrop.DARK -> Color(0xFF0C101A)
+                        SvgBackdrop.CHECKERBOARD -> Color(0xFF1D2330)
+                    },
+                    onDismiss = { fullScreenSvg = false },
+                    bottomControls = {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 18.dp)
+                        ) {
+                            LiquidGlassFloatingBar(
+                                backdrop = null,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                SvgBackdrop.entries.forEach { bg ->
+                                    LiquidGlassChip(
+                                        selected = backdrop == bg,
+                                        onClick = { backdrop = bg },
+                                        label = bg.label,
+                                        selectedTone = GlassTone.Cobalt,
+                                        backdrop = null
+                                    )
+                                }
+                            }
+                        }
+                    }
                 )
             }
         }

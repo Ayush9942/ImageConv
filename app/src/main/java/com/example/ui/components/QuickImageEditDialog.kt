@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,10 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -43,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,8 +58,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -71,7 +73,6 @@ import com.example.tools.image.ImageFilterPreset
 import com.example.tools.image.ImageToolkitEngine
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
-import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassChip
 import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -81,10 +82,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.FileOutputStream
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private enum class QuickEditSection(val label: String) {
-    CROP_TRANSFORM("Crop & Rotate"),
+    CROP_TRANSFORM("Crop"),
     FILTERS("Filters"),
     ADJUST("Adjust")
 }
@@ -142,9 +144,9 @@ suspend fun quickRotateImageUri(
 }.getOrNull()
 
 /**
- * Reusable Liquid Glass Quick Image Editor & Crop dialog that can be launched from ANY
- * image-accepting workflow (Format Converter, Image to PDF, Compressor, Resizer, OCR,
- * Base64, Contact Sheet, Add Pages to PDF).
+ * Reusable Full-Screen Edge-to-Edge Liquid Glass Quick Image Editor & Crop studio that can be
+ * launched from ANY image-accepting workflow (Format Converter, Image to PDF, Compressor,
+ * Resizer, OCR, Base64, Contact Sheet, Add Pages to PDF).
  */
 @Composable
 fun QuickImageEditDialog(
@@ -170,7 +172,7 @@ fun QuickImageEditDialog(
         loadingPreview = true
         errorMsg = null
         val bmp = withContext(Dispatchers.IO) {
-            runCatching { ImageToolkitEngine.decodeBoundedBitmap(context, sourceUri, 960) }.getOrNull()
+            runCatching { ImageToolkitEngine.decodeBoundedBitmap(context, sourceUri, 1280) }.getOrNull()
         }
         basePreview = bmp
         loadingPreview = false
@@ -228,129 +230,263 @@ fun QuickImageEditDialog(
         onDismissRequest = { if (!applying) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
             dismissOnBackPress = !applying,
             dismissOnClickOutside = false
         )
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
+                .background(Color(0xFF060911))
+                .testTag("quick_image_edit_dialog")
         ) {
-            LiquidGlassCard(
+            // ── Edge-to-Edge Full-Screen Top Bar ──────────────────────────────────
+            Row(
                 modifier = Modifier
-                    .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                    .testTag("quick_image_edit_dialog"),
-                cornerRadius = 28.dp,
-                tone = GlassTone.Elevated,
-                elevatedShadow = true,
-                contentPadding = PaddingValues(16.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                LiquidGlassIconButton(
+                    onClick = { if (!applying) onDismiss() },
+                    enabled = !applying,
+                    backdrop = null,
+                    modifier = Modifier.testTag("quick_edit_cancel_button")
                 ) {
-                    LiquidGlassIconButton(
-                        onClick = { if (!applying) onDismiss() },
-                        enabled = !applying,
-                        modifier = Modifier.testTag("quick_edit_cancel_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Cancel editing",
-                            modifier = Modifier.size(20.dp)
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Cancel editing",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                LiquidGlassIconButton(
+                    onClick = { params = ImageEditParams() },
+                    enabled = !applying,
+                    backdrop = null
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Reset all edits",
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+
+                LiquidGlassButton(
+                    onClick = {
+                        if (applying) return@LiquidGlassButton
+                        scope.launch {
+                            applying = true
+                            errorMsg = null
+                            try {
+                                val editedUri = renderInlineEditedImageUri(context, sourceUri, params)
+                                onApplied(editedUri)
+                            } catch (e: Exception) {
+                                errorMsg = e.message ?: "Failed to apply image edits."
+                                applying = false
+                            }
+                        }
+                    },
+                    enabled = !applying && basePreview != null,
+                    tone = GlassTone.Cobalt,
+                    cornerRadius = 16.dp,
+                    backdrop = null,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.testTag("quick_edit_apply_button")
+                ) {
+                    if (applying) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Apply", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                    }
+                }
+            }
+
+            if (errorMsg != null) {
+                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    ErrorBannerCard(message = errorMsg, onDismiss = { errorMsg = null })
+                }
+            }
+
+            // ── Full-Screen Live Image Canvas + Image-Fitted Crop Overlay ─────────
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (loadingPreview) {
+                    CircularProgressIndicator()
+                } else {
+                    val bmp = editedPreview ?: basePreview
+                    val imgBmp = remember(bmp) { bmp?.takeIf { !it.isRecycled }?.asImageBitmap() }
+                    if (bmp != null && imgBmp != null) {
+                        FittedImageCropBox(
+                            bitmap = bmp,
+                            imageBitmap = imgBmp,
+                            showCrop = cropOverlayVisible && activeSection == QuickEditSection.CROP_TRANSFORM,
+                            left = params.cropLeft,
+                            top = params.cropTop,
+                            right = params.cropRight,
+                            bottom = params.cropBottom,
+                            onCropChange = { l, t, r, b ->
+                                params = params.copy(
+                                    cropLeft = l,
+                                    cropTop = t,
+                                    cropRight = r,
+                                    cropBottom = b
+                                )
+                            }
                         )
                     }
+                }
+            }
 
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    LiquidGlassButton(
-                        onClick = {
-                            if (applying) return@LiquidGlassButton
-                            scope.launch {
-                                applying = true
-                                errorMsg = null
-                                try {
-                                    val editedUri = renderInlineEditedImageUri(context, sourceUri, params)
-                                    onApplied(editedUri)
-                                } catch (e: Exception) {
-                                    errorMsg = e.message ?: "Failed to apply image edits."
-                                    applying = false
-                                }
+            // ── Compact Bottom Glass Control Dock ─────────────────────────────────
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(Color(0xF00D1322))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Active tool controls
+                when (activeSection) {
+                    QuickEditSection.CROP_TRANSFORM -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LiquidGlassButton(
+                                onClick = {
+                                    params = params.copy(rotationDegrees = (params.rotationDegrees + 90) % 360)
+                                },
+                                tone = GlassTone.Neutral,
+                                cornerRadius = 14.dp,
+                                backdrop = null,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quick_edit_rotate_btn")
+                            ) {
+                                Icon(Icons.Outlined.Rotate90DegreesCw, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("90°", style = MaterialTheme.typography.labelMedium)
                             }
-                        },
-                        enabled = !applying && basePreview != null,
-                        tone = GlassTone.Cobalt,
-                        cornerRadius = 16.dp,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.testTag("quick_edit_apply_button")
-                    ) {
-                        if (applying) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Apply", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                            LiquidGlassButton(
+                                onClick = { params = params.copy(flipHorizontal = !params.flipHorizontal) },
+                                tone = if (params.flipHorizontal) GlassTone.Cobalt else GlassTone.Neutral,
+                                cornerRadius = 14.dp,
+                                backdrop = null,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Flip H", style = MaterialTheme.typography.labelMedium)
+                            }
+                            LiquidGlassButton(
+                                onClick = { params = params.copy(flipVertical = !params.flipVertical) },
+                                tone = if (params.flipVertical) GlassTone.Cobalt else GlassTone.Neutral,
+                                cornerRadius = 14.dp,
+                                backdrop = null,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Flip V", style = MaterialTheme.typography.labelMedium)
+                            }
+                            LiquidGlassButton(
+                                onClick = { cropOverlayVisible = !cropOverlayVisible },
+                                tone = if (!cropOverlayVisible) GlassTone.Amber else GlassTone.Elevated,
+                                cornerRadius = 14.dp,
+                                backdrop = null,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    if (cropOverlayVisible) "Preview" else "Crop",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CropAspectPreset.entries.forEach { preset ->
+                                LiquidGlassChip(
+                                    selected = false,
+                                    onClick = { applyAspectPreset(preset) },
+                                    label = preset.label,
+                                    backdrop = null
+                                )
+                            }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(10.dp))
-
-                ErrorBannerCard(message = errorMsg, onDismiss = { errorMsg = null })
-
-                // Preview Canvas + Draggable Crop Overlay
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(250.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (loadingPreview) {
-                        CircularProgressIndicator()
-                    } else {
-                        val bmp = editedPreview ?: basePreview
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "Editable image preview",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        if (cropOverlayVisible && activeSection == QuickEditSection.CROP_TRANSFORM && bmp != null) {
-                            QuickCropOverlay(
-                                left = params.cropLeft,
-                                top = params.cropTop,
-                                right = params.cropRight,
-                                bottom = params.cropBottom,
-                                onCropChange = { l, t, r, b ->
-                                    params = params.copy(
-                                        cropLeft = l,
-                                        cropTop = t,
-                                        cropRight = r,
-                                        cropBottom = b
-                                    )
-                                }
-                            )
+                    QuickEditSection.FILTERS -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ImageFilterPreset.entries.forEach { preset ->
+                                LiquidGlassChip(
+                                    selected = params.filter == preset,
+                                    onClick = { params = params.copy(filter = preset) },
+                                    label = preset.label,
+                                    backdrop = null
+                                )
+                            }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(12.dp))
+                    QuickEditSection.ADJUST -> {
+                        QuickSliderRow(
+                            label = "Brightness",
+                            value = params.brightness,
+                            range = -100f..100f,
+                            display = "${params.brightness.roundToInt()}"
+                        ) { params = params.copy(brightness = it) }
+
+                        QuickSliderRow(
+                            label = "Contrast",
+                            value = params.contrast,
+                            range = 0.5f..2f,
+                            display = "${(params.contrast * 100).roundToInt()}%"
+                        ) { params = params.copy(contrast = it) }
+
+                        QuickSliderRow(
+                            label = "Saturation",
+                            value = params.saturation,
+                            range = 0f..2f,
+                            display = "${(params.saturation * 100).roundToInt()}%"
+                        ) { params = params.copy(saturation = it) }
+                    }
+                }
 
                 // Mode Switcher Pills
                 Row(
@@ -371,138 +507,9 @@ fun QuickImageEditDialog(
                             },
                             label = section.label,
                             icon = icon,
+                            backdrop = null,
                             modifier = Modifier.weight(1f)
                         )
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Scrollable controls body
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    when (activeSection) {
-                        QuickEditSection.CROP_TRANSFORM -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                LiquidGlassButton(
-                                    onClick = {
-                                        params = params.copy(rotationDegrees = (params.rotationDegrees + 90) % 360)
-                                    },
-                                    tone = GlassTone.Neutral,
-                                    cornerRadius = 14.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f).testTag("quick_edit_rotate_btn")
-                                ) {
-                                    Icon(Icons.Outlined.Rotate90DegreesCw, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("90°", style = MaterialTheme.typography.labelMedium)
-                                }
-                                LiquidGlassButton(
-                                    onClick = { params = params.copy(flipHorizontal = !params.flipHorizontal) },
-                                    tone = if (params.flipHorizontal) GlassTone.Cobalt else GlassTone.Neutral,
-                                    cornerRadius = 14.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Flip H", style = MaterialTheme.typography.labelMedium)
-                                }
-                                LiquidGlassButton(
-                                    onClick = { params = params.copy(flipVertical = !params.flipVertical) },
-                                    tone = if (params.flipVertical) GlassTone.Cobalt else GlassTone.Neutral,
-                                    cornerRadius = 14.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Flip V", style = MaterialTheme.typography.labelMedium)
-                                }
-                                LiquidGlassButton(
-                                    onClick = { params = ImageEditParams() },
-                                    tone = GlassTone.Amber,
-                                    cornerRadius = 14.dp,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("Reset", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-
-                            Text(
-                                text = "Crop Aspect Ratio (drag blue corners above)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CropAspectPreset.entries.forEach { preset ->
-                                    LiquidGlassChip(
-                                        selected = false,
-                                        onClick = { applyAspectPreset(preset) },
-                                        label = preset.label
-                                    )
-                                }
-                                LiquidGlassChip(
-                                    selected = !cropOverlayVisible,
-                                    onClick = { cropOverlayVisible = !cropOverlayVisible },
-                                    label = if (cropOverlayVisible) "Preview Crop" else "Adjust Crop",
-                                    selectedTone = GlassTone.Amber
-                                )
-                            }
-                        }
-
-                        QuickEditSection.FILTERS -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                ImageFilterPreset.entries.forEach { preset ->
-                                    LiquidGlassChip(
-                                        selected = params.filter == preset,
-                                        onClick = { params = params.copy(filter = preset) },
-                                        label = preset.label
-                                    )
-                                }
-                            }
-                        }
-
-                        QuickEditSection.ADJUST -> {
-                            QuickSliderRow(
-                                label = "Brightness",
-                                value = params.brightness,
-                                range = -100f..100f,
-                                display = "${params.brightness.roundToInt()}"
-                            ) { params = params.copy(brightness = it) }
-
-                            QuickSliderRow(
-                                label = "Contrast",
-                                value = params.contrast,
-                                range = 0.5f..2f,
-                                display = "${(params.contrast * 100).roundToInt()}%"
-                            ) { params = params.copy(contrast = it) }
-
-                            QuickSliderRow(
-                                label = "Saturation",
-                                value = params.saturation,
-                                range = 0f..2f,
-                                display = "${(params.saturation * 100).roundToInt()}%"
-                            ) { params = params.copy(saturation = it) }
-                        }
                     }
                 }
             }
@@ -523,116 +530,175 @@ private fun QuickSliderRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White)
             Text(
                 display,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            modifier = Modifier.height(34.dp)
+        )
     }
 }
 
+/**
+ * Renders [imageBitmap] with [ContentScale.Fit] and aligns the interactive crop frame
+ * directly to the fitted image rectangle so crop handles never float over empty letterbox space.
+ */
 @Composable
-private fun QuickCropOverlay(
+fun FittedImageCropBox(
+    bitmap: Bitmap,
+    imageBitmap: androidx.compose.ui.graphics.ImageBitmap,
+    showCrop: Boolean,
     left: Float,
     top: Float,
     right: Float,
     bottom: Float,
-    onCropChange: (Float, Float, Float, Float) -> Unit
+    onCropChange: (Float, Float, Float, Float) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    var activeHandle by remember { mutableStateOf(-1) }
+    val density = LocalDensity.current
+    val insetPx = with(density) { 16.dp.toPx() }
+    val primaryColor = MaterialTheme.colorScheme.primary
+
+    var activeHandle by remember { mutableIntStateOf(-1) } // 0..3 corners, 4 = move box
     var curL by remember(left) { mutableStateOf(left) }
     var curT by remember(top) { mutableStateOf(top) }
     var curR by remember(right) { mutableStateOf(right) }
     var curB by remember(bottom) { mutableStateOf(bottom) }
-    val primaryColor = MaterialTheme.colorScheme.primary
 
-    Canvas(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { pos ->
-                        val w = size.width.toFloat().coerceAtLeast(1f)
-                        val h = size.height.toFloat().coerceAtLeast(1f)
-                        val corners = listOf(
-                            Offset(curL * w, curT * h),
-                            Offset(curR * w, curT * h),
-                            Offset(curR * w, curB * h),
-                            Offset(curL * w, curB * h)
-                        )
-                        val nearest = corners.mapIndexed { idx, c ->
-                            idx to hypot(pos.x - c.x, pos.y - c.y)
-                        }.minByOrNull { it.second }
-                        activeHandle = if (nearest != null && nearest.second < 110f) nearest.first else -1
-                    },
-                    onDragEnd = { activeHandle = -1 },
-                    onDragCancel = { activeHandle = -1 },
-                    onDrag = { change, dragAmount ->
-                        if (activeHandle < 0) return@detectDragGestures
-                        change.consume()
-                        val dx = dragAmount.x / size.width.toFloat().coerceAtLeast(1f)
-                        val dy = dragAmount.y / size.height.toFloat().coerceAtLeast(1f)
-                        val minSpan = 0.12f
-                        when (activeHandle) {
-                            0 -> {
-                                curL = (curL + dx).coerceIn(0f, curR - minSpan)
-                                curT = (curT + dy).coerceIn(0f, curB - minSpan)
-                            }
-                            1 -> {
-                                curR = (curR + dx).coerceIn(curL + minSpan, 1f)
-                                curT = (curT + dy).coerceIn(0f, curB - minSpan)
-                            }
-                            2 -> {
-                                curR = (curR + dx).coerceIn(curL + minSpan, 1f)
-                                curB = (curB + dy).coerceIn(curT + minSpan, 1f)
-                            }
-                            3 -> {
-                                curL = (curL + dx).coerceIn(0f, curR - minSpan)
-                                curB = (curB + dy).coerceIn(curT + minSpan, 1f)
-                            }
-                        }
-                        onCropChange(curL, curT, curR, curB)
-                    }
-                )
-            }
-    ) {
-        val l = curL * size.width
-        val t = curT * size.height
-        val r = curR * size.width
-        val b = curB * size.height
-        val scrim = Color.Black.copy(alpha = 0.48f)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val fullW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val fullH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val availW = (fullW - insetPx * 2f).coerceAtLeast(1f)
+        val availH = (fullH - insetPx * 2f).coerceAtLeast(1f)
+        val bmpW = bitmap.width.coerceAtLeast(1).toFloat()
+        val bmpH = bitmap.height.coerceAtLeast(1).toFloat()
 
-        // Dim outside regions
-        drawRect(scrim, Offset(0f, 0f), Size(size.width, t))
-        drawRect(scrim, Offset(0f, b), Size(size.width, (size.height - b).coerceAtLeast(0f)))
-        drawRect(scrim, Offset(0f, t), Size(l, (b - t).coerceAtLeast(0f)))
-        drawRect(scrim, Offset(r, t), Size((size.width - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+        val fitScale = min(availW / bmpW, availH / bmpH)
+        val drawW = bmpW * fitScale
+        val drawH = bmpH * fitScale
+        val offX = (fullW - drawW) / 2f
+        val offY = (fullH - drawH) / 2f
 
-        // Crop border
-        val rectW = (r - l).coerceAtLeast(1f)
-        val rectH = (b - t).coerceAtLeast(1f)
-        drawRect(
-            color = Color.White,
-            topLeft = Offset(l, t),
-            size = Size(rectW, rectH),
-            style = Stroke(width = 2.5.dp.toPx())
+        Image(
+            bitmap = imageBitmap,
+            contentDescription = "Editable image preview",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
         )
 
-        // Subtle rule-of-thirds guides
-        val guideColor = Color.White.copy(alpha = 0.35f)
-        val guideStroke = 1.dp.toPx()
-        drawLine(guideColor, Offset(l + rectW / 3f, t), Offset(l + rectW / 3f, b), guideStroke)
-        drawLine(guideColor, Offset(l + 2f * rectW / 3f, t), Offset(l + 2f * rectW / 3f, b), guideStroke)
-        drawLine(guideColor, Offset(l, t + rectH / 3f), Offset(r, t + rectH / 3f), guideStroke)
-        drawLine(guideColor, Offset(l, t + 2f * rectH / 3f), Offset(r, t + 2f * rectH / 3f), guideStroke)
+        if (showCrop) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(drawW, drawH, offX, offY) {
+                        detectDragGestures(
+                            onDragStart = { pos ->
+                                val corners = listOf(
+                                    Offset(offX + curL * drawW, offY + curT * drawH),
+                                    Offset(offX + curR * drawW, offY + curT * drawH),
+                                    Offset(offX + curR * drawW, offY + curB * drawH),
+                                    Offset(offX + curL * drawW, offY + curB * drawH)
+                                )
+                                val nearest = corners.mapIndexed { idx, c ->
+                                    idx to hypot(pos.x - c.x, pos.y - c.y)
+                                }.minByOrNull { it.second }
+                                activeHandle = when {
+                                    nearest != null && nearest.second < 115f -> nearest.first
+                                    pos.x in (offX + curL * drawW)..(offX + curR * drawW) &&
+                                        pos.y in (offY + curT * drawH)..(offY + curB * drawH) -> 4
+                                    else -> -1
+                                }
+                            },
+                            onDragEnd = { activeHandle = -1 },
+                            onDragCancel = { activeHandle = -1 },
+                            onDrag = { change, dragAmount ->
+                                if (activeHandle < 0) return@detectDragGestures
+                                change.consume()
+                                val dx = dragAmount.x / drawW.coerceAtLeast(1f)
+                                val dy = dragAmount.y / drawH.coerceAtLeast(1f)
+                                val minSpan = 0.10f
+                                when (activeHandle) {
+                                    0 -> {
+                                        curL = (curL + dx).coerceIn(0f, curR - minSpan)
+                                        curT = (curT + dy).coerceIn(0f, curB - minSpan)
+                                    }
+                                    1 -> {
+                                        curR = (curR + dx).coerceIn(curL + minSpan, 1f)
+                                        curT = (curT + dy).coerceIn(0f, curB - minSpan)
+                                    }
+                                    2 -> {
+                                        curR = (curR + dx).coerceIn(curL + minSpan, 1f)
+                                        curB = (curB + dy).coerceIn(curT + minSpan, 1f)
+                                    }
+                                    3 -> {
+                                        curL = (curL + dx).coerceIn(0f, curR - minSpan)
+                                        curB = (curB + dy).coerceIn(curT + minSpan, 1f)
+                                    }
+                                    4 -> {
+                                        val w = curR - curL
+                                        val h = curB - curT
+                                        val nextL = (curL + dx).coerceIn(0f, 1f - w)
+                                        val nextT = (curT + dy).coerceIn(0f, 1f - h)
+                                        curL = nextL
+                                        curT = nextT
+                                        curR = nextL + w
+                                        curB = nextT + h
+                                    }
+                                }
+                                onCropChange(curL, curT, curR, curB)
+                            }
+                        )
+                    }
+            ) {
+                val l = offX + curL * drawW
+                val t = offY + curT * drawH
+                val r = offX + curR * drawW
+                val b = offY + curB * drawH
+                val imgRight = offX + drawW
+                val imgBottom = offY + drawH
+                val scrim = Color.Black.copy(alpha = 0.56f)
 
-        // 4 glowing corner handles
-        listOf(Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b)).forEach { pt ->
-            drawCircle(color = Color.White, radius = 12.dp.toPx(), center = pt)
-            drawCircle(color = primaryColor, radius = 8.dp.toPx(), center = pt)
+                // Dim outside crop rectangle within image bounds
+                drawRect(scrim, Offset(offX, offY), Size(drawW, (t - offY).coerceAtLeast(0f)))
+                drawRect(scrim, Offset(offX, b), Size(drawW, (imgBottom - b).coerceAtLeast(0f)))
+                drawRect(scrim, Offset(offX, t), Size((l - offX).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+                drawRect(scrim, Offset(r, t), Size((imgRight - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+
+                val rectW = (r - l).coerceAtLeast(1f)
+                val rectH = (b - t).coerceAtLeast(1f)
+                drawRect(
+                    color = Color.White,
+                    topLeft = Offset(l, t),
+                    size = Size(rectW, rectH),
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+
+                // Subtle rule-of-thirds guides
+                val guideColor = Color.White.copy(alpha = 0.35f)
+                val guideStroke = 1.dp.toPx()
+                drawLine(guideColor, Offset(l + rectW / 3f, t), Offset(l + rectW / 3f, b), guideStroke)
+                drawLine(guideColor, Offset(l + 2f * rectW / 3f, t), Offset(l + 2f * rectW / 3f, b), guideStroke)
+                drawLine(guideColor, Offset(l, t + rectH / 3f), Offset(r, t + rectH / 3f), guideStroke)
+                drawLine(guideColor, Offset(l, t + 2f * rectH / 3f), Offset(r, t + 2f * rectH / 3f), guideStroke)
+
+                // 4 glowing corner handles
+                listOf(Offset(l, t), Offset(r, t), Offset(r, b), Offset(l, b)).forEachIndexed { idx, pt ->
+                    if (idx == activeHandle) {
+                        drawCircle(color = primaryColor.copy(alpha = 0.30f), radius = 22.dp.toPx(), center = pt)
+                    }
+                    drawCircle(color = Color.White, radius = 12.dp.toPx(), center = pt)
+                    drawCircle(color = primaryColor, radius = 8.dp.toPx(), center = pt)
+                }
+            }
         }
     }
 }

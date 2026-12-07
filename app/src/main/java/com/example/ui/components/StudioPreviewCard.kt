@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -70,12 +72,13 @@ fun StudioPreviewCard(
     onClearSelection: () -> Unit,
     onEditImage: (() -> Unit)? = null,
     onQuickRotate: (() -> Unit)? = null,
+    onFullScreenPreview: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val showWhiteMattePreview = imageInfo.hasTransparency && !selectedOutputFormat.supportsTransparency
     val isDark = isDarkGlassTheme()
     val imageBitmap = remember(imageInfo.previewBitmap) {
-        imageInfo.previewBitmap?.asImageBitmap()
+        imageInfo.previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
 
     LiquidGlassCard(
@@ -164,7 +167,14 @@ fun StudioPreviewCard(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .height(260.dp)
-                    .clip(RoundedCornerShape(18.dp)),
+                    .clip(RoundedCornerShape(18.dp))
+                    .then(
+                        if (onFullScreenPreview != null) {
+                            Modifier.clickable(onClick = onFullScreenPreview)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (showWhiteMattePreview) {
@@ -189,6 +199,23 @@ fun StudioPreviewCard(
                             .fillMaxSize()
                             .padding(10.dp)
                     )
+                }
+
+                if (onFullScreenPreview != null) {
+                    LiquidGlassIconButton(
+                        onClick = onFullScreenPreview,
+                        backdrop = null,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .testTag("converter_fullscreen_preview_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Fullscreen,
+                            contentDescription = "Full screen preview",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 if (showWhiteMattePreview) {

@@ -68,6 +68,7 @@ import com.example.ui.components.ConvertPrimaryButton
 import com.example.ui.components.EmptyStudioCard
 import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.FormatDirectionBar
+import com.example.ui.components.FullScreenImageViewerDialog
 import com.example.ui.components.OutputFileNameCard
 import com.example.ui.components.OutputFormatSelectorCard
 import com.example.ui.components.QualitySliderCard
@@ -78,7 +79,6 @@ import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.glass.LiquidGlassTopBar
-import com.example.ui.glass.LocalLiquidBackdrop
 import com.example.viewmodel.PixelConvertViewModel
 import kotlinx.coroutines.launch
 
@@ -94,6 +94,7 @@ fun PixelConvertScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showQuickEditor by remember { mutableStateOf(false) }
+    var showFullScreenPreview by remember { mutableStateOf(false) }
 
     BackHandler(enabled = uiState.selectedImage != null) {
         viewModel.clearSelection()
@@ -152,14 +153,6 @@ fun PixelConvertScreen(
     val openTitle = stringResource(R.string.open_chooser_title)
     val shareTitle = stringResource(R.string.share_chooser_title)
 
-    val themeIcon = when (uiState.themeMode) {
-        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
-        ThemeMode.LIGHT -> Icons.Outlined.LightMode
-        ThemeMode.DARK -> Icons.Outlined.DarkMode
-    }
-
-    val activeBackdrop = LocalLiquidBackdrop.current
-
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize()
@@ -174,8 +167,8 @@ fun PixelConvertScreen(
 
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
                         .widthIn(max = maxContentWidth)
+                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .statusBarsPadding()
                         .navigationBarsPadding()
@@ -202,6 +195,7 @@ fun PixelConvertScreen(
                             onBrowseFiles = launchFileManager,
                             onClearSelection = viewModel::clearSelection,
                             onEditImage = { showQuickEditor = true },
+                            onFullScreenPreview = { showFullScreenPreview = true },
                             onQuickRotate = {
                                 val srcUri = uiState.selectedImage?.uri ?: return@WorkbenchContent
                                 scope.launch {
@@ -250,10 +244,20 @@ fun PixelConvertScreen(
             )
         }
 
+        val previewBmp = uiState.selectedImage?.previewBitmap
+        if (showFullScreenPreview && previewBmp != null && !previewBmp.isRecycled) {
+            FullScreenImageViewerDialog(
+                bitmap = previewBmp,
+                title = uiState.selectedImage?.displayName ?: "Image Preview",
+                subtitle = "${uiState.selectedImage?.dimensionsLabel.orEmpty()} • Pinch to zoom",
+                onDismiss = { showFullScreenPreview = false }
+            )
+        }
+
         LiquidGlassTopBar(
             title = if (uiState.selectedImage != null) stringResource(R.string.app_subtitle) else stringResource(R.string.app_name),
             subtitle = stringResource(R.string.app_subtitle),
-            backdrop = activeBackdrop,
+            backdrop = null,
             navigationIcon = {
                 LiquidGlassIconButton(
                     onClick = {
@@ -274,17 +278,6 @@ fun PixelConvertScreen(
                 }
             },
             actions = {
-                LiquidGlassIconButton(
-                    onClick = viewModel::onCycleThemeMode,
-                    backdrop = null,
-                    modifier = Modifier.testTag("theme_toggle_button")
-                ) {
-                    Icon(
-                        imageVector = themeIcon,
-                        contentDescription = stringResource(R.string.theme_toggle_cd),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
                 LiquidGlassIconButton(
                     onClick = onOpenSettings,
                     backdrop = null,
@@ -318,6 +311,7 @@ private fun WorkbenchContent(
     onBrowseFiles: () -> Unit,
     onClearSelection: () -> Unit,
     onEditImage: () -> Unit,
+    onFullScreenPreview: () -> Unit,
     onQuickRotate: () -> Unit,
     onFormatSelected: (OutputFormat) -> Unit,
     onQualityChange: (Int) -> Unit,
@@ -342,7 +336,8 @@ private fun WorkbenchContent(
                 onBrowseFiles = onBrowseFiles,
                 onClearSelection = onClearSelection,
                 onEditImage = onEditImage,
-                onQuickRotate = onQuickRotate
+                onQuickRotate = onQuickRotate,
+                onFullScreenPreview = onFullScreenPreview
             )
             FormatDirectionBar(
                 sourceFormat = selected.detectedFormat,

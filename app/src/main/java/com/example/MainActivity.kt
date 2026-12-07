@@ -5,41 +5,37 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,7 +44,6 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.ThemeMode
 import com.example.ui.PdfHubScreen
 import com.example.ui.PixelConvertScreen
-import com.example.ui.ROUTE_PDF_HUB
 import com.example.ui.ROUTE_SETTINGS
 import com.example.ui.ROUTE_TOOLS
 import com.example.ui.ROUTE_TOOL_BASE64
@@ -78,9 +73,9 @@ import com.example.ui.ROUTE_TOOL_SCANNER
 import com.example.ui.ROUTE_TOOL_SVG_VIEWER
 import com.example.ui.SettingsScreen
 import com.example.ui.ToolsHubScreen
+import com.example.ui.UtilitiesHubScreen
 import com.example.ui.glass.LiquidAmbientBackground
 import com.example.ui.glass.LiquidGlassFloatingNavBar
-import com.example.ui.glass.LiquidGlassNavigationRail
 import com.example.ui.glass.LiquidNavItem
 import com.example.ui.glass.LocalLiquidBackdrop
 import com.example.ui.theme.PixelConvertTheme
@@ -112,6 +107,7 @@ import com.example.update.UpdateCheckState
 import com.example.viewmodel.PixelConvertViewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -174,14 +170,10 @@ private fun ImageConvApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_TOOLS
+    val isMainHub = currentRoute == ROUTE_TOOLS
 
-    val isTopLevelTab = currentRoute == ROUTE_TOOLS ||
-        currentRoute == ROUTE_PDF_HUB ||
-        currentRoute == ROUTE_SETTINGS
-    val isPdfSectionSelected = currentRoute == ROUTE_PDF_HUB ||
-        currentRoute == ROUTE_TOOL_IMG_TO_PDF ||
-        currentRoute.startsWith("tool_pdf_")
-    val isImagesSectionSelected = currentRoute != ROUTE_SETTINGS && !isPdfSectionSelected
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(openConverterTrigger) {
         if (openConverterTrigger) {
@@ -192,27 +184,59 @@ private fun ImageConvApp(
         }
     }
 
-    val navigateToTopTab: (String) -> Unit = { route ->
-        if (route != currentRoute) {
-            navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
+    val openSettings: () -> Unit = {
+        navController.navigate(ROUTE_SETTINGS) {
+            launchSingleTop = true
         }
     }
 
-    // Single static root backdrop captured ONCE and cached in GPU memory (0ms cost on tab switch or tool open)
+    val selectHubPage: (Int) -> Unit = { targetPage ->
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    // Single static root backdrop captured ONCE and cached in GPU memory (0ms cost on tab swipe or tool open)
     val ambientBackdrop = rememberLayerBackdrop()
 
     val imagesLabel = stringResource(R.string.nav_images)
     val pdfLabel = stringResource(R.string.nav_pdf)
-    val settingsLabel = stringResource(R.string.nav_settings)
+    val utilitiesLabel = stringResource(R.string.nav_utilities)
+
+    val pageProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+
+    val barItems = listOf(
+        LiquidNavItem(
+            label = imagesLabel,
+            selectedIcon = Icons.Rounded.Image,
+            unselectedIcon = Icons.Outlined.Image,
+            selected = pagerState.currentPage == 0,
+            showBadge = false,
+            testTag = "nav_bar_tools",
+            onClick = { selectHubPage(0) }
+        ),
+        LiquidNavItem(
+            label = pdfLabel,
+            selectedIcon = Icons.Rounded.PictureAsPdf,
+            unselectedIcon = Icons.Outlined.PictureAsPdf,
+            selected = pagerState.currentPage == 1,
+            showBadge = false,
+            testTag = "nav_bar_pdf",
+            onClick = { selectHubPage(1) }
+        ),
+        LiquidNavItem(
+            label = utilitiesLabel,
+            selectedIcon = Icons.Rounded.Widgets,
+            unselectedIcon = Icons.Outlined.Widgets,
+            selected = pagerState.currentPage == 2,
+            showBadge = false,
+            testTag = "nav_bar_utilities",
+            onClick = { selectHubPage(2) }
+        )
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Painted ONCE at root — never re-allocated or re-recorded during navigation
+        // Painted ONCE at root — never re-allocated or re-recorded during navigation or swiping
         LiquidAmbientBackground(
             modifier = Modifier
                 .fillMaxSize()
@@ -220,196 +244,105 @@ private fun ImageConvApp(
         )
 
         CompositionLocalProvider(LocalLiquidBackdrop provides ambientBackdrop) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val useNavigationRail = maxWidth >= 760.dp
+            Box(modifier = Modifier.fillMaxSize()) {
+                ImageConvNavHost(
+                    navController = navController,
+                    pagerState = pagerState,
+                    viewModel = viewModel,
+                    themeMode = uiState.themeMode,
+                    updateState = updateState,
+                    updateBannerDismissed = updateBannerDismissed,
+                    hasAvailableUpdate = hasAvailableUpdate,
+                    onOpenSettings = openSettings,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-                if (useNavigationRail) {
-                    val railItems = listOf(
-                        LiquidNavItem(
-                            label = imagesLabel,
-                            selectedIcon = Icons.Rounded.Image,
-                            unselectedIcon = Icons.Outlined.Image,
-                            selected = isImagesSectionSelected,
-                            showBadge = false,
-                            testTag = "nav_rail_tools",
-                            onClick = { navigateToTopTab(ROUTE_TOOLS) }
-                        ),
-                        LiquidNavItem(
-                            label = pdfLabel,
-                            selectedIcon = Icons.Rounded.PictureAsPdf,
-                            unselectedIcon = Icons.Outlined.PictureAsPdf,
-                            selected = isPdfSectionSelected,
-                            showBadge = false,
-                            testTag = "nav_rail_pdf",
-                            onClick = { navigateToTopTab(ROUTE_PDF_HUB) }
-                        ),
-                        LiquidNavItem(
-                            label = settingsLabel,
-                            selectedIcon = Icons.Rounded.Settings,
-                            unselectedIcon = Icons.Outlined.Settings,
-                            selected = currentRoute == ROUTE_SETTINGS,
-                            showBadge = hasAvailableUpdate,
-                            testTag = "nav_rail_settings",
-                            onClick = { navigateToTopTab(ROUTE_SETTINGS) }
-                        )
+                // Always centered at bottom on both phones AND tablets (Images • PDF • Utilities)
+                AnimatedVisibility(
+                    visible = isMainHub,
+                    enter = fadeIn(tween(90)),
+                    exit = fadeOut(tween(80)),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    LiquidGlassFloatingNavBar(
+                        items = barItems,
+                        backdrop = ambientBackdrop,
+                        pageProgress = pageProgress
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                    ) {
-                        LiquidGlassNavigationRail(
-                            items = railItems,
-                            backdrop = ambientBackdrop
-                        )
-
-                        ImageConvNavHost(
-                            navController = navController,
-                            viewModel = viewModel,
-                            themeMode = uiState.themeMode,
-                            updateState = updateState,
-                            updateBannerDismissed = updateBannerDismissed,
-                            onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                } else {
-                    val barItems = listOf(
-                        LiquidNavItem(
-                            label = imagesLabel,
-                            selectedIcon = Icons.Rounded.Image,
-                            unselectedIcon = Icons.Outlined.Image,
-                            selected = isImagesSectionSelected,
-                            showBadge = false,
-                            testTag = "nav_bar_tools",
-                            onClick = { navigateToTopTab(ROUTE_TOOLS) }
-                        ),
-                        LiquidNavItem(
-                            label = pdfLabel,
-                            selectedIcon = Icons.Rounded.PictureAsPdf,
-                            unselectedIcon = Icons.Outlined.PictureAsPdf,
-                            selected = isPdfSectionSelected,
-                            showBadge = false,
-                            testTag = "nav_bar_pdf",
-                            onClick = { navigateToTopTab(ROUTE_PDF_HUB) }
-                        ),
-                        LiquidNavItem(
-                            label = settingsLabel,
-                            selectedIcon = Icons.Rounded.Settings,
-                            unselectedIcon = Icons.Outlined.Settings,
-                            selected = currentRoute == ROUTE_SETTINGS,
-                            showBadge = hasAvailableUpdate,
-                            testTag = "nav_bar_settings",
-                            onClick = { navigateToTopTab(ROUTE_SETTINGS) }
-                        )
-                    )
-
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        ImageConvNavHost(
-                            navController = navController,
-                            viewModel = viewModel,
-                            themeMode = uiState.themeMode,
-                            updateState = updateState,
-                            updateBannerDismissed = updateBannerDismissed,
-                            onOpenSettings = { navigateToTopTab(ROUTE_SETTINGS) },
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        // Floating Liquid Glass Bottom Navigation Capsule (Images • PDF • Settings)
-                        AnimatedVisibility(
-                            visible = isTopLevelTab,
-                            enter = fadeIn(tween(90)),
-                            exit = fadeOut(tween(80)),
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        ) {
-                            LiquidGlassFloatingNavBar(
-                                items = barItems,
-                                backdrop = ambientBackdrop
-                            )
-                        }
-                    }
                 }
             }
         }
     }
 }
 
-private fun isTopLevelRoute(route: String?): Boolean {
-    return route == ROUTE_TOOLS || route == ROUTE_PDF_HUB || route == ROUTE_SETTINGS
-}
-
 @Composable
 private fun ImageConvNavHost(
     navController: NavHostController,
+    pagerState: PagerState,
     viewModel: PixelConvertViewModel,
     themeMode: ThemeMode,
     updateState: UpdateCheckState,
     updateBannerDismissed: Boolean,
+    hasAvailableUpdate: Boolean,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val goBack: () -> Unit = { navController.navigateUp() }
+    val pagerScope = rememberCoroutineScope()
+    val openTool: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
 
     NavHost(
         navController = navController,
         startDestination = ROUTE_TOOLS,
         modifier = modifier,
-        enterTransition = {
-            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
-                EnterTransition.None
-            } else {
-                fadeIn(tween(110))
-            }
-        },
-        exitTransition = {
-            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
-                ExitTransition.None
-            } else {
-                fadeOut(tween(90))
-            }
-        },
-        popEnterTransition = {
-            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
-                EnterTransition.None
-            } else {
-                fadeIn(tween(100))
-            }
-        },
-        popExitTransition = {
-            if (isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)) {
-                ExitTransition.None
-            } else {
-                fadeOut(tween(85))
-            }
-        }
+        enterTransition = { fadeIn(tween(110)) },
+        exitTransition = { fadeOut(tween(90)) },
+        popEnterTransition = { fadeIn(tween(100)) },
+        popExitTransition = { fadeOut(tween(85)) }
     ) {
-        // Main Navigation Tabs (Images • PDF • Settings)
+        // Swipeable 3-Section Main Hub (Images ↔ PDF ↔ Utilities)
         composable(route = ROUTE_TOOLS) {
-            ToolsHubScreen(
-                themeMode = themeMode,
-                onCycleTheme = viewModel::onCycleThemeMode,
-                onOpenTool = { route ->
-                    navController.navigate(route) {
-                        launchSingleTop = true
-                    }
-                },
-                updateState = updateState,
-                updateBannerDismissed = updateBannerDismissed,
-                onDismissUpdateBanner = viewModel::dismissUpdateBanner
-            )
-        }
-        composable(route = ROUTE_PDF_HUB) {
-            PdfHubScreen(
-                themeMode = themeMode,
-                onCycleTheme = viewModel::onCycleThemeMode,
-                onOpenTool = { route ->
-                    navController.navigate(route) {
-                        launchSingleTop = true
-                    }
+            BackHandler(enabled = pagerState.currentPage != 0) {
+                pagerScope.launch {
+                    pagerState.animateScrollToPage(0)
                 }
-            )
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 2,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (page) {
+                    0 -> ToolsHubScreen(
+                        onOpenTool = openTool,
+                        onOpenSettings = onOpenSettings,
+                        hasAvailableUpdate = hasAvailableUpdate,
+                        updateState = updateState,
+                        updateBannerDismissed = updateBannerDismissed,
+                        onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                    )
+
+                    1 -> PdfHubScreen(
+                        onOpenTool = openTool,
+                        onOpenSettings = onOpenSettings,
+                        hasAvailableUpdate = hasAvailableUpdate
+                    )
+
+                    else -> UtilitiesHubScreen(
+                        onOpenTool = openTool,
+                        onOpenSettings = onOpenSettings,
+                        hasAvailableUpdate = hasAvailableUpdate
+                    )
+                }
+            }
         }
+
+        // Settings Screen (opened from top-right gear button on any hub or tool)
         composable(route = ROUTE_SETTINGS) {
             SettingsScreen(
                 themeMode = themeMode,
@@ -417,7 +350,7 @@ private fun ImageConvNavHost(
                 onNavigateBack = goBack,
                 updateState = updateState,
                 onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
-                showBackButton = false
+                showBackButton = true
             )
         }
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,9 +33,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +73,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.ToolkitExportHelper
@@ -141,6 +146,8 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
     var processing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<ExportableFile>>(emptyList()) }
+    var fullScreenPage by remember { mutableStateOf(false) }
+    var fullScreenSignature by remember { mutableStateOf(false) }
 
     LaunchedEffect(pdfFile, currentPage) {
         val file = pdfFile ?: return@LaunchedEffect
@@ -354,6 +361,23 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             }
                         }
 
+                        // Top-right Full-Screen Page View Button
+                        LiquidGlassIconButton(
+                            onClick = { fullScreenPage = true },
+                            backdrop = null,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .testTag("pdf_fullscreen_page_button")
+                        ) {
+                            Icon(
+                                Icons.Outlined.Fullscreen,
+                                contentDescription = "Open PDF page full screen",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
                         // Floating Glass Page Switcher over the PDF page
                         LiquidGlassFloatingBar(
                             backdrop = null,
@@ -492,19 +516,30 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             }
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Vertical placement", style = MaterialTheme.typography.labelSmall)
+                                LiquidGlassButton(
+                                    onClick = { fullScreenSignature = true },
+                                    tone = GlassTone.Cobalt,
+                                    cornerRadius = 14.dp,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f).testTag("pdf_fullscreen_sign_button")
+                                ) {
+                                    Icon(Icons.Outlined.Fullscreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Full Screen Sign", style = MaterialTheme.typography.labelMedium)
+                                }
                                 LiquidGlassButton(
                                     onClick = { signatureStrokes.clear(); currentStroke = emptyList() },
                                     tone = GlassTone.Neutral,
                                     cornerRadius = 14.dp,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
-                                    Text("Clear Signature", style = MaterialTheme.typography.labelMedium)
+                                    Text("Clear", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
+                            Text("Vertical placement", style = MaterialTheme.typography.labelSmall)
                             Slider(value = sigY, onValueChange = { sigY = it }, valueRange = 0.10f..0.92f)
                         }
                     }
@@ -555,6 +590,235 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
 
         if (processing) ProcessingBanner("Applying edits to PDF…")
         UnifiedExportCard(results, snackbar)
+    }
+
+    // ── FULL-SCREEN PDF PAGE VIEWER & TEXT POSITIONER ─────────────────────────────
+    if (fullScreenPage && pageBitmap != null) {
+        Dialog(
+            onDismissRequest = { fullScreenPage = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF060911))
+                    .testTag("pdf_fullscreen_page_dialog")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassIconButton(
+                        onClick = { fullScreenPage = false },
+                        backdrop = null
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close full screen PDF", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Page ${currentPage + 1} of $pageCount",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Tap anywhere on the page to place text marker",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                textNormX = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.85f)
+                                textNormY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    pageBitmap?.takeIf { !it.isRecycled }?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Full screen PDF page preview",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Canvas(Modifier.fillMaxSize()) {
+                        if (addHighlight) {
+                            drawRect(
+                                color = Color(0x55FFE040),
+                                topLeft = Offset(0.12f * size.width, highlightY * size.height),
+                                size = androidx.compose.ui.geometry.Size(0.55f * size.width, 0.05f * size.height)
+                            )
+                        }
+                        if (overlayText.isNotBlank()) {
+                            drawCircle(
+                                color = Color(0xFF1D4ED8),
+                                radius = 9.dp.toPx(),
+                                center = Offset(textNormX * size.width, textNormY * size.height)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 4.dp.toPx(),
+                                center = Offset(textNormX * size.width, textNormY * size.height)
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassFloatingBar(
+                        backdrop = null,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        LiquidGlassIconButton(
+                            onClick = { if (currentPage > 0) currentPage-- },
+                            enabled = currentPage > 0,
+                            backdrop = null
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Previous page", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            text = "Page ${currentPage + 1} / $pageCount",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        LiquidGlassIconButton(
+                            onClick = { if (currentPage < pageCount - 1) currentPage++ },
+                            enabled = currentPage < pageCount - 1,
+                            backdrop = null
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Next page", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── FULL-SCREEN SIGNATURE DRAWING PAD ─────────────────────────────────────────
+    if (fullScreenSignature) {
+        Dialog(
+            onDismissRequest = { fullScreenSignature = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF060911))
+                    .testTag("pdf_fullscreen_signature_dialog")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassIconButton(
+                        onClick = { fullScreenSignature = false },
+                        backdrop = null
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close signature pad", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        text = "Draw Signature",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
+                    LiquidGlassButton(
+                        onClick = { signatureStrokes.clear(); currentStroke = emptyList() },
+                        tone = GlassTone.Neutral,
+                        cornerRadius = 14.dp,
+                        backdrop = null,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("Clear", style = MaterialTheme.typography.labelMedium)
+                    }
+                    LiquidGlassButton(
+                        onClick = { fullScreenSignature = false },
+                        tone = GlassTone.Cobalt,
+                        cornerRadius = 14.dp,
+                        backdrop = null,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Done", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(16.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White)
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = { pos ->
+                                    currentStroke = listOf(Offset(pos.x / size.width, pos.y / size.height))
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val p = change.position
+                                    currentStroke = currentStroke + Offset(
+                                        (p.x / size.width).coerceIn(0f, 1f),
+                                        (p.y / size.height).coerceIn(0f, 1f)
+                                    )
+                                },
+                                onDragEnd = {
+                                    if (currentStroke.size > 1) signatureStrokes.add(currentStroke)
+                                    currentStroke = emptyList()
+                                }
+                            )
+                        }
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        // Subtle baseline guide
+                        drawLine(
+                            color = Color(0x220F2167),
+                            start = Offset(size.width * 0.08f, size.height * 0.72f),
+                            end = Offset(size.width * 0.92f, size.height * 0.72f),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                        val allStrokes = signatureStrokes + listOfNotNull(currentStroke.takeIf { it.size > 1 })
+                        allStrokes.forEach { pts ->
+                            val path = Path().apply {
+                                moveTo(pts.first().x * size.width, pts.first().y * size.height)
+                                pts.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                            }
+                            drawPath(
+                                path = path,
+                                color = Color(0xFF0F2167),
+                                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

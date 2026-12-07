@@ -782,7 +782,8 @@ data class LiquidNavItem(
 fun LiquidGlassFloatingNavBar(
     items: List<LiquidNavItem>,
     backdrop: Backdrop?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageProgress: Float? = null
 ) {
     val isDark = isDarkGlassTheme()
     val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
@@ -796,7 +797,7 @@ fun LiquidGlassFloatingNavBar(
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = 400.dp)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .height(64.dp)
                 .liquidGlass(
@@ -814,8 +815,9 @@ fun LiquidGlassFloatingNavBar(
                 )
                 .padding(5.dp)
         ) {
-            val tabWidth = maxWidth / items.size.coerceAtLeast(1)
-            val indicatorOffset by animateDpAsState(
+            val count = items.size.coerceAtLeast(1)
+            val tabWidth = maxWidth / count
+            val animatedOffset by animateDpAsState(
                 targetValue = tabWidth * selectedIndex,
                 animationSpec = spring(
                     dampingRatio = 0.86f,
@@ -823,6 +825,11 @@ fun LiquidGlassFloatingNavBar(
                 ),
                 label = "navPillOffset"
             )
+            val indicatorOffset = if (pageProgress != null) {
+                tabWidth * pageProgress.coerceIn(0f, (count - 1).toFloat())
+            } else {
+                animatedOffset
+            }
 
             // Sliding specular glass pill indicator
             Box(

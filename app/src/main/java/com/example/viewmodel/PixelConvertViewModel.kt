@@ -118,7 +118,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
         val preservedName = _uiState.value.customFileName
         val preservedDisplayName = _uiState.value.selectedImage?.displayName
 
-        activeJob = viewModelScope.launch {
+        activeJob = viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
                 it.copy(
                     status = ConversionStatus.LoadingImage,
