@@ -51,10 +51,73 @@ jobs:
       - name: Restore permanent release keystore from GitHub Secret
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
-            echo "Restored permanent release keystore from RELEASE_KEYSTORE_BASE64 secret."
+            python3 - <<'PY'
+          import base64, os, re, sys
+
+          raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")
+          s = raw.lstrip("\ufeff").strip()
+          if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+              s = s[1:-1].strip()
+          if "," in s[:128] and ";base64," in s[:128].lower():
+              s = s.split(",", 1)[1]
+          # Strip optional PEM/certutil header & footer lines
+          s = "".join(ln for ln in s.splitlines() if not ln.strip().startswith("-----"))
+          # Remove all whitespace and invisible characters
+          s = re.sub(r"[\s\u00a0\u200b-\u200f\ufeff]+", "", s)
+          # Normalize URL-safe Base64 if used
+          s = s.replace("-", "+").replace("_", "/")
+
+          if not s:
+              print("::error::RELEASE_KEYSTORE_BASE64 is empty after stripping whitespace.")
+              sys.exit(1)
+
+          if re.search(r"[^A-Za-z0-9+/=]", s):
+              print(f"::error::RELEASE_KEYSTORE_BASE64 contains invalid non-Base64 characters (length={len(s)}). Re-encode your .jks file with 'base64 -w 0 my-upload-key.jks' and paste the full output.")
+              sys.exit(1)
+
+          rem = len(s) % 4
+          if rem == 1:
+              print(f"::error::RELEASE_KEYSTORE_BASE64 has invalid Base64 length ({len(s)} chars; likely truncated while copying). Re-copy the complete Base64 output.")
+              sys.exit(1)
+          elif rem > 0:
+              s += "=" * (4 - rem)
+
+          try:
+              data = base64.b64decode(s, validate=True)
+          except Exception as e:
+              print(f"::error::Failed to decode RELEASE_KEYSTORE_BASE64 (length={len(s)}): {e}")
+              sys.exit(1)
+
+          # Verify JKS (0xFEEDFEED) or PKCS12 (ASN.1 SEQUENCE 0x30) magic header
+          if len(data) < 64 or not (data.startswith(b"\xfe\xed\xfe\xed") or data[0:1] == b"\x30"):
+              print(f"::error::Decoded RELEASE_KEYSTORE_BASE64 ({len(data)} bytes) is not a valid JKS/PKCS12 keystore. Make sure you Base64-encoded the .jks file itself, not its path or password.")
+              sys.exit(1)
+
+          with open("my-upload-key.jks", "wb") as f:
+              f.write(data)
+          print(f"Restored permanent release keystore ({len(data)} bytes) from RELEASE_KEYSTORE_BASE64.")
+          PY
+
+            if [ -n "$RELEASE_KEY_ALIAS" ] && ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
+              echo "Remapping configured RELEASE_KEY_ALIAS to 'upload' for Gradle..."
+              keytool -changealias \
+                -keystore my-upload-key.jks \
+                -storepass "$STORE_PASSWORD" \
+                -alias "$RELEASE_KEY_ALIAS" \
+                -destalias upload \
+                -keypass "$KEY_PASSWORD"
+            fi
+
+            if ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
+              echo "::error::Could not access alias 'upload' in my-upload-key.jks. Verify STORE_PASSWORD and ensure your key alias is 'upload' (or matches RELEASE_KEY_ALIAS)."
+              exit 1
+            fi
+            echo "Verified permanent release keystore and 'upload' key alias."
           elif [ ! -f my-upload-key.jks ]; then
             echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set. Generating a temporary key (future updates will conflict until you add the secret)."
             keytool -genkeypair -v \
