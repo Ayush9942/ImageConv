@@ -7,15 +7,16 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,7 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
@@ -46,10 +49,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,20 +62,26 @@ import com.example.R
 import com.example.data.ConversionResult
 import com.example.data.ConversionStage
 import com.example.data.ImageStorageRepository
-import com.example.data.OutputFormat
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.isDarkGlassTheme
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+private val SUPPORTED_FORMAT_BADGES = listOf("JPG", "JPEG", "PNG", "WEBP", "BMP")
+
 @Composable
 fun EmptyStudioCard(
     onPickFromGallery: () -> Unit,
     onBrowseFiles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = isDarkGlassTheme()
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -83,21 +93,58 @@ fun EmptyStudioCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                // GPU-native Liquid Glass Studio Hero Banner (zero bitmap decode, instant load)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(190.dp)
+                        .height(172.dp)
                         .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = if (isDark) {
+                                    listOf(Color(0xFF0E1B38), Color(0xFF151C2E), Color(0xFF231814))
+                                } else {
+                                    listOf(Color(0xFFDBEAFE), Color(0xFFEFF6FF), Color(0xFFFFEDD5))
+                                }
+                            )
+                        )
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_empty_studio_1796459728517),
-                        contentDescription = stringResource(R.string.empty_illustration_cd),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(primaryColor.copy(alpha = 0.42f), Color.Transparent),
+                                center = Offset(w * 0.22f, h * 0.28f),
+                                radius = w * 0.48f
+                            ),
+                            radius = w * 0.48f,
+                            center = Offset(w * 0.22f, h * 0.28f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(secondaryColor.copy(alpha = 0.36f), Color.Transparent),
+                                center = Offset(w * 0.82f, h * 0.78f),
+                                radius = w * 0.44f
+                            ),
+                            radius = w * 0.44f,
+                            center = Offset(w * 0.82f, h * 0.78f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(tertiaryColor.copy(alpha = 0.24f), Color.Transparent),
+                                center = Offset(w * 0.75f, h * 0.18f),
+                                radius = w * 0.30f
+                            ),
+                            radius = w * 0.30f,
+                            center = Offset(w * 0.75f, h * 0.18f)
+                        )
+                    }
+
+                    // Offline badge pill
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(14.dp)
@@ -118,6 +165,88 @@ fun EmptyStudioCard(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+
+                    // Layered glass format conversion emblem
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(top = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(primaryColor.copy(alpha = if (isDark) 0.28f else 0.18f))
+                                .border(
+                                    width = 1.dp,
+                                    color = primaryColor.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = "JPG",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = primaryColor
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color.White.copy(alpha = if (isDark) 0.24f else 0.75f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = secondaryColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(secondaryColor.copy(alpha = if (isDark) 0.28f else 0.18f))
+                                .border(
+                                    width = 1.dp,
+                                    color = secondaryColor.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = secondaryColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "PNG",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = secondaryColor
+                                )
+                            }
                         }
                     }
                 }
@@ -202,20 +331,21 @@ fun EmptyStudioCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OutputFormat.entries.forEach { format ->
+                    SUPPORTED_FORMAT_BADGES.forEach { label ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = format.displayName,
-                                style = MaterialTheme.typography.labelLarge,
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
