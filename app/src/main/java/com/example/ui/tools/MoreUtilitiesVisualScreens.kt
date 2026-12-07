@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -103,6 +101,7 @@ import com.example.ui.components.ProcessingBanner
 import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
+import com.example.ui.components.WrapRow
 import com.example.ui.components.UnifiedExportCard
 import com.example.ui.components.quickRotateImageUri
 import com.example.ui.glass.GlassTone
@@ -485,7 +484,6 @@ private fun CompareStatBox(
 // =========================================================================
 // 5. IMAGE CONTACT SHEET (Multi-Image Grid Generator)
 // =========================================================================
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ContactSheetScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -606,7 +604,7 @@ fun ContactSheetScreen(onNavigateBack: () -> Unit) {
         if (selectedUris.isNotEmpty()) {
             ToolSectionCard(title = "Grid Layout Options", icon = Icons.Outlined.Tune) {
                 Text("Columns", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     listOf(2, 3, 4, 5).forEach { col ->
                         FilterChip(
                             selected = columns == col,
@@ -641,7 +639,7 @@ fun ContactSheetScreen(onNavigateBack: () -> Unit) {
                     Switch(checked = showCaptions, onCheckedChange = { showCaptions = it })
                 }
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     listOf(OutputFormat.JPG, OutputFormat.PNG).forEach { fmt ->
                         FilterChip(
                             selected = format == fmt,
@@ -761,7 +759,6 @@ private enum class SvgBackdrop(val label: String) {
     DARK("Dark")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SvgViewerScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -970,7 +967,7 @@ fun SvgViewerScreen(onNavigateBack: () -> Unit) {
                 Text("Zoom: ${String.format(java.util.Locale.US, "%.1fx", zoom)}", style = MaterialTheme.typography.labelLarge)
                 Slider(value = zoom, onValueChange = { zoom = it }, valueRange = 0.5f..3.0f)
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     SvgBackdrop.entries.forEach { bg ->
                         FilterChip(
                             selected = backdrop == bg,
@@ -983,7 +980,7 @@ fun SvgViewerScreen(onNavigateBack: () -> Unit) {
 
             ToolSectionCard(title = "Export Raster Image", icon = Icons.Outlined.Image) {
                 Text("Resolution Scale", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     listOf(1, 2, 3, 4).forEach { mult ->
                         FilterChip(
                             selected = exportScale == mult,
@@ -993,7 +990,7 @@ fun SvgViewerScreen(onNavigateBack: () -> Unit) {
                     }
                 }
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     listOf(OutputFormat.PNG, OutputFormat.JPG).forEach { fmt ->
                         FilterChip(
                             selected = exportFormat == fmt,

@@ -7,8 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -124,7 +122,6 @@ fun FormatDirectionBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OutputFormatSelectorCard(
     selectedFormat: OutputFormat,
@@ -148,10 +145,10 @@ fun OutputFormatSelectorCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            FlowRow(
+            WrapRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp
             ) {
                 OutputFormat.entries.forEach { format ->
                     FormatTile(

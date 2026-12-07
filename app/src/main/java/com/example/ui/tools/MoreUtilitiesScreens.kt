@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -95,6 +93,7 @@ import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.components.WrapRow
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
@@ -358,7 +357,6 @@ fun OcrExtractorScreen(onNavigateBack: () -> Unit) {
 // =========================================================================
 // 2. BASE64 IMAGE CONVERTER (Image ↔ Base64)
 // =========================================================================
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -656,7 +654,7 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                         listOf(OutputFormat.PNG, OutputFormat.JPG, OutputFormat.WEBP).forEach { fmt ->
                             FilterChip(
                                 selected = decodeFormat == fmt,

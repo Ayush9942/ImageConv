@@ -65,6 +65,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -679,3 +681,80 @@ fun FullScreenImageViewerDialog(
         }
     }
 }
+
+/**
+ * Binary-stable wrapping row layout built on core Compose [Layout].
+ * Avoids Compose Foundation's ExperimentalLayoutApi FlowRow whose JVM method signature
+ * changed between Foundation 1.7 and 1.8+.
+ */
+@Composable
+fun WrapRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 8.dp,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val hGap = horizontalSpacing.roundToPx()
+        val vGap = verticalSpacing.roundToPx()
+        val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+
+        val rows = mutableListOf<MutableList<Placeable>>()
+        val rowHeights = mutableListOf<Int>()
+        var currentRow = mutableListOf<Placeable>()
+        var currentRowWidth = 0
+        var currentRowHeight = 0
+
+        measurables.forEach { measurable ->
+            val placeable = measurable.measure(childConstraints)
+            val neededWidth = if (currentRow.isEmpty()) placeable.width else currentRowWidth + hGap + placeable.width
+            if (currentRow.isNotEmpty() && neededWidth > maxWidth) {
+                rows.add(currentRow)
+                rowHeights.add(currentRowHeight)
+                currentRow = mutableListOf(placeable)
+                currentRowWidth = placeable.width
+                currentRowHeight = placeable.height
+            } else {
+                currentRow.add(placeable)
+                currentRowWidth = neededWidth
+                currentRowHeight = maxOf(currentRowHeight, placeable.height)
+            }
+        }
+        if (currentRow.isNotEmpty()) {
+            rows.add(currentRow)
+            rowHeights.add(currentRowHeight)
+        }
+
+        val totalHeight = if (rowHeights.isEmpty()) {
+            constraints.minHeight
+        } else {
+            (rowHeights.sum() + vGap * (rowHeights.size - 1)).coerceIn(constraints.minHeight, constraints.maxHeight)
+        }
+        val layoutWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            rows.maxOfOrNull { row ->
+                row.sumOf { it.width } + hGap * (row.size - 1).coerceAtLeast(0)
+            }?.coerceIn(constraints.minWidth, constraints.maxWidth) ?: constraints.minWidth
+        }
+
+        layout(layoutWidth, totalHeight) {
+            var y = 0
+            rows.forEachIndexed { index, row ->
+                var x = 0
+                val rowH = rowHeights[index]
+                row.forEach { placeable ->
+                    val yOffset = (rowH - placeable.height) / 2
+                    placeable.placeRelative(x, y + yOffset)
+                    x += placeable.width + hGap
+                }
+                y += rowH + vGap
+            }
+        }
+    }
+}
+

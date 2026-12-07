@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,7 +116,6 @@ private enum class ScannerStage {
     ENHANCE_PREVIEW
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current

@@ -13,8 +13,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,6 +87,7 @@ import com.example.ui.components.QuickImageEditDialog
 import com.example.ui.components.ToolScaffold
 import com.example.ui.components.ToolSectionCard
 import com.example.ui.components.UnifiedExportCard
+import com.example.ui.components.WrapRow
 import com.example.ui.components.quickRotateImageUri
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.Dispatchers
@@ -754,7 +753,6 @@ fun AddPagesPdfScreen(onNavigateBack: () -> Unit) {
 // ---------------------------------------------------------------------------
 // 7. REMOVE PAGES
 // ---------------------------------------------------------------------------
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemovePagesPdfScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -787,7 +785,7 @@ fun RemovePagesPdfScreen(onNavigateBack: () -> Unit) {
 
         picked?.let { pdf ->
             ToolSectionCard(title = "Tap Pages to Remove (${selectedToRemove.size} selected)", icon = Icons.Outlined.DeleteOutline) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     for (i in 0 until pdf.pageCount) {
                         val marked = i in selectedToRemove
                         FilterChip(
@@ -909,7 +907,6 @@ fun ReorderPagesPdfScreen(onNavigateBack: () -> Unit) {
 // ---------------------------------------------------------------------------
 // 9. ROTATE PDF PAGES
 // ---------------------------------------------------------------------------
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RotatePdfScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -953,7 +950,7 @@ fun RotatePdfScreen(onNavigateBack: () -> Unit) {
                     }
                 }
                 Text("Select specific pages (leave none selected to rotate all):", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     for (i in 0 until pdf.pageCount) {
                         val sel = i in selectedPages
                         FilterChip(
@@ -1079,7 +1076,6 @@ fun PdfMetadataScreen(onNavigateBack: () -> Unit) {
 // ---------------------------------------------------------------------------
 // 12. PAGE NUMBERING
 // ---------------------------------------------------------------------------
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PageNumberingPdfScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -1114,7 +1110,7 @@ fun PageNumberingPdfScreen(onNavigateBack: () -> Unit) {
         picked?.let { pdf ->
             ToolSectionCard(title = "Numbering Style", icon = Icons.Outlined.FormatListNumbered) {
                 Text("Position", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
                     PageNumberPosition.entries.forEach { pos ->
                         FilterChip(selected = position == pos, onClick = { position = pos }, label = { Text(pos.label) })
                     }
