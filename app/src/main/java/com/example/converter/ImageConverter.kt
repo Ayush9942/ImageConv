@@ -17,6 +17,7 @@ import com.example.data.DetectedImageFormat
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.SelectedImageInfo
+import com.example.logging.AppLogger
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -163,7 +164,14 @@ class ImageConverter(
      * EXIF orientation, checks alpha transparency, and decodes a memory-safe preview bitmap.
      */
     @Throws(ImageConversionException::class)
-    fun inspectImage(uri: Uri): SelectedImageInfo {
+    fun inspectImage(uri: Uri): SelectedImageInfo = AppLogger.traceOperation(
+        tag = "ImageConverter",
+        operation = "inspectImage",
+        onSuccessDetails = { info ->
+            "format=${info.detectedFormat.label}, ${info.width}x${info.height}, " +
+                "size=${info.sizeBytes}B, alpha=${info.hasTransparency}"
+        }
+    ) {
         val metadata = storageRepository.querySourceMetadata(uri)
         val cachedFile = runCatching { storageRepository.copySourceToTempCache(uri) }.getOrNull()
         val cachedPath = cachedFile?.absolutePath
@@ -227,7 +235,7 @@ class ImageConverter(
 
         val hasTransparency = detectActualTransparency(previewBitmap)
 
-        return SelectedImageInfo(
+        return@traceOperation SelectedImageInfo(
             uri = uri,
             cachedSourcePath = cachedPath,
             displayName = metadata.displayName,
@@ -250,7 +258,14 @@ class ImageConverter(
     fun convertToTempOutput(
         request: ConversionRequest,
         onStageChanged: (ConversionStage) -> Unit
-    ): ConversionResult {
+    ): ConversionResult = AppLogger.traceOperation(
+        tag = "ImageConverter",
+        operation = "convertImage",
+        details = "target=${request.outputFormat.displayName}, quality=${request.quality}, srcSize=${request.sourceSizeBytes}B",
+        onSuccessDetails = { res ->
+            "out=${res.outputFormat.displayName}, ${res.width}x${res.height}, size=${res.outputSizeBytes}B"
+        }
+    ) {
         onStageChanged(ConversionStage.READING)
         val orientation = readExifOrientation(request.sourceUri, request.cachedSourcePath)
 
@@ -275,6 +290,7 @@ class ImageConverter(
                 ?: throw ImageConversionException("Corrupted or unsupported image could not be decoded.")
         } catch (oom: OutOfMemoryError) {
             val fallbackSample = (sampleSize * 2).coerceAtLeast(2)
+            AppLogger.w("ImageConverter", "OOM during full decode (sample=$sampleSize); retrying with sample=$fallbackSample", oom)
             try {
                 decodeWithBitmapFactory(request.sourceUri, request.cachedSourcePath, fallbackSample)
                     ?: throw ImageConversionException(
@@ -320,7 +336,7 @@ class ImageConverter(
                 onStageChanged(ConversionStage.FINALIZING)
             }
 
-            return ConversionResult(
+            return@traceOperation ConversionResult(
                 tempFilePath = tempHandle.file.absolutePath,
                 shareUri = tempHandle.shareUri,
                 outputFileName = tempHandle.actualFileName,
@@ -352,8 +368,12 @@ class ImageConverter(
      * Transfers a converted image from temporary cache into the device Gallery.
      */
     @Throws(ImageConversionException::class)
-    fun transferResultToGallery(result: ConversionResult): Uri {
-        return try {
+    fun transferResultToGallery(result: ConversionResult): Uri = AppLogger.traceOperation(
+        tag = "ImageConverter",
+        operation = "transferResultToGallery",
+        details = "format=${result.outputFormat.displayName}, size=${result.outputSizeBytes}B"
+    ) {
+        try {
             storageRepository.transferToGallery(
                 tempFile = File(result.tempFilePath),
                 fileName = result.outputFileName,

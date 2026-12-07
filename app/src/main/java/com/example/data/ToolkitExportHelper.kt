@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
+import com.example.logging.AppLogger
+import com.example.logging.LogSanitizer
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -69,26 +71,35 @@ object ToolkitExportHelper {
     }
 
     fun clearAllToolCache(context: Context) {
+        AppLogger.i("FileIO", "Clearing temporary tool cache directories")
         runCatching {
             exportsDir(context).deleteRecursively()
             scannerDir(context).deleteRecursively()
             ImageStorageRepository(context).clearTempFiles()
+        }.onFailure { t ->
+            AppLogger.w("FileIO", "Partial failure while clearing tool cache", t)
         }
     }
 
-    fun copyUriToTempFile(context: Context, uri: Uri, prefix: String, extension: String): File {
-        val dir = File(exportsDir(context), "inputs").apply { mkdirs() }
-        val file = File(dir, "${prefix}_${System.currentTimeMillis()}.${extension.trimStart('.')}")
-        val input = context.contentResolver.openInputStream(uri)
-            ?: throw IOException("Could not open selected file.")
-        input.use { src ->
-            FileOutputStream(file).use { dst ->
-                src.copyTo(dst, 32 * 1024)
-                dst.flush()
+    fun copyUriToTempFile(context: Context, uri: Uri, prefix: String, extension: String): File =
+        AppLogger.traceOperation(
+            tag = "FileIO",
+            operation = "loadFile",
+            details = "type=.$extension, prefix=$prefix",
+            onSuccessDetails = { f -> "loaded ${f.length()}B" }
+        ) {
+            val dir = File(exportsDir(context), "inputs").apply { mkdirs() }
+            val file = File(dir, "${prefix}_${System.currentTimeMillis()}.${extension.trimStart('.')}")
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("Could not open selected file.")
+            input.use { src ->
+                FileOutputStream(file).use { dst ->
+                    src.copyTo(dst, 32 * 1024)
+                    dst.flush()
+                }
             }
+            file
         }
-        return file
-    }
 
     fun queryDisplayName(context: Context, uri: Uri, fallback: String = "document"): String {
         val fromCursor = runCatching {
@@ -141,25 +152,36 @@ object ToolkitExportHelper {
 
     @Throws(IOException::class)
     fun copyFileToDocumentUri(context: Context, sourceFile: File, destUri: Uri) {
-        val out = context.contentResolver.openOutputStream(destUri)
-            ?: throw IOException("Unable to open destination file.")
-        out.use { dst ->
-            FileInputStream(sourceFile).use { src ->
-                src.copyTo(dst, 32 * 1024)
-                dst.flush()
+        AppLogger.traceOperation(
+            tag = "FileIO",
+            operation = "saveDocument",
+            details = LogSanitizer.safeFileDescriptor(sourceFile.name, sourceFile.length())
+        ) {
+            val out = context.contentResolver.openOutputStream(destUri)
+                ?: throw IOException("Unable to open destination file.")
+            out.use { dst ->
+                FileInputStream(sourceFile).use { src ->
+                    src.copyTo(dst, 32 * 1024)
+                    dst.flush()
+                }
             }
         }
     }
 
     @Throws(IOException::class)
-    fun saveExportableImageToGallery(context: Context, item: ExportableFile): Uri {
-        val format = item.outputFormat ?: guessOutputFormat(item.fileName, item.mimeType)
-        return ImageStorageRepository(context).transferToGallery(
-            tempFile = item.file,
-            fileName = item.fileName,
-            outputFormat = format
-        )
-    }
+    fun saveExportableImageToGallery(context: Context, item: ExportableFile): Uri =
+        AppLogger.traceOperation(
+            tag = "FileIO",
+            operation = "saveImageToGallery",
+            details = "mime=${item.mimeType}, size=${item.sizeBytes}B"
+        ) {
+            val format = item.outputFormat ?: guessOutputFormat(item.fileName, item.mimeType)
+            ImageStorageRepository(context).transferToGallery(
+                tempFile = item.file,
+                fileName = item.fileName,
+                outputFormat = format
+            )
+        }
 
     fun guessOutputFormat(fileName: String, mimeType: String): OutputFormat {
         val lower = fileName.lowercase()
@@ -182,7 +204,10 @@ object ToolkitExportHelper {
                 clipData = ClipData.newRawUri(item.fileName, uri)
             }
             context.startActivity(Intent.createChooser(intent, chooserTitle))
+            AppLogger.i("FileIO", "Opened share sheet for ${item.mimeType} (${item.sizeBytes}B)")
             true
+        }.onFailure { t ->
+            AppLogger.e("FileIO", "Failed to share file (${item.mimeType})", t)
         }.getOrDefault(false)
     }
 
@@ -202,7 +227,10 @@ object ToolkitExportHelper {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(intent, chooserTitle))
+            AppLogger.i("FileIO", "Opened share sheet for ${items.size} files ($mime)")
             true
+        }.onFailure { t ->
+            AppLogger.e("FileIO", "Failed to share ${items.size} files", t)
         }.getOrDefault(false)
     }
 
@@ -215,7 +243,10 @@ object ToolkitExportHelper {
                 clipData = ClipData.newRawUri(item.fileName, uri)
             }
             context.startActivity(Intent.createChooser(intent, chooserTitle))
+            AppLogger.i("FileIO", "Opened external viewer for ${item.mimeType} (${item.sizeBytes}B)")
             true
+        }.onFailure { t ->
+            AppLogger.e("FileIO", "Failed to open external viewer (${item.mimeType})", t)
         }.getOrDefault(false)
     }
 }

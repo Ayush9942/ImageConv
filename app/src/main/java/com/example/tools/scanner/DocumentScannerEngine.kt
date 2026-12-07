@@ -10,6 +10,7 @@ import com.example.converter.ImageConverter
 import com.example.data.ExportableFile
 import com.example.data.OutputFormat
 import com.example.data.ToolkitExportHelper
+import com.example.logging.AppLogger
 import java.io.FileOutputStream
 import java.io.IOException
 import kotlin.math.abs
@@ -61,7 +62,11 @@ object DocumentScannerEngine {
      * Automatically detects the 4 corners of a document page within a camera photo.
      * Combines luminance foreground segmentation with Sobel edge magnitude and extremal quad projection.
      */
-    fun detectDocumentCorners(source: Bitmap): List<NormalizedPoint> {
+    fun detectDocumentCorners(source: Bitmap): List<NormalizedPoint> = AppLogger.traceOperation(
+        tag = "DocScanner",
+        operation = "detectDocumentCorners",
+        details = "src=${source.width}x${source.height}"
+    ) {
         val maxDim = 260
         val scale = min(1f, maxDim.toFloat() / max(source.width, source.height).coerceAtLeast(1))
         val w = (source.width * scale).roundToInt().coerceAtLeast(32)
@@ -158,7 +163,10 @@ object DocumentScannerEngine {
                 }
             }
 
-            if (candidatesX.size < 20) return defaultCorners()
+            if (candidatesX.size < 20) {
+                AppLogger.d("DocScanner", "Insufficient edge candidates (${candidatesX.size}); using default frame")
+                return@traceOperation defaultCorners()
+            }
 
             // Find 4 extremal corners of the candidate point cloud:
             // TL minimizes (x + y), TR maximizes (x - y), BR maximizes (x + y), BL minimizes (x - y)
@@ -192,9 +200,10 @@ object DocumentScannerEngine {
             val validOrder = tl.x < tr.x - 0.1f && bl.x < br.x - 0.1f &&
                 tl.y < bl.y - 0.1f && tr.y < br.y - 0.1f
 
-            return if (validOrder && quadArea in 0.12f..0.96f) {
+            return@traceOperation if (validOrder && quadArea in 0.12f..0.96f) {
                 listOf(tl, tr, br, bl)
             } else {
+                AppLogger.d("DocScanner", "Detected quad rejected (area=${"%.2f".format(quadArea)}); using default frame")
                 defaultCorners()
             }
         } finally {
@@ -222,7 +231,12 @@ object DocumentScannerEngine {
         source: Bitmap,
         corners: List<NormalizedPoint>,
         maxLongestSide: Int = 2200
-    ): Bitmap {
+    ): Bitmap = AppLogger.traceOperation(
+        tag = "DocScanner",
+        operation = "perspectiveCorrect",
+        details = "src=${source.width}x${source.height}",
+        onSuccessDetails = { out -> "warped=${out.width}x${out.height}" }
+    ) {
         val pts = if (corners.size == 4) corners else defaultCorners()
         val sw = source.width.toFloat()
         val sh = source.height.toFloat()
@@ -270,12 +284,12 @@ object DocumentScannerEngine {
         if (mapped) {
             canvas.drawBitmap(source, matrix, paint)
         } else {
-            // Safe fallback if user crossed corners into a degenerate polygon
+            AppLogger.w("DocScanner", "Degenerate crop polygon; falling back to scaled image")
             val fallback = Bitmap.createScaledBitmap(source, outW, outH, true)
             canvas.drawBitmap(fallback, 0f, 0f, paint)
             if (fallback !== source && !fallback.isRecycled) fallback.recycle()
         }
-        return output
+        output
     }
 
     /**
@@ -287,7 +301,11 @@ object DocumentScannerEngine {
         source: Bitmap,
         filter: ScanFilter,
         removeShadows: Boolean
-    ): Bitmap {
+    ): Bitmap = AppLogger.traceOperation(
+        tag = "DocScanner",
+        operation = "enhanceScan",
+        details = "filter=${filter.name}, shadowRemoval=$removeShadows, ${source.width}x${source.height}"
+    ) {
         val w = source.width
         val h = source.height
         val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -295,7 +313,7 @@ object DocumentScannerEngine {
         if (filter == ScanFilter.ORIGINAL && !removeShadows) {
             val canvas = Canvas(output)
             canvas.drawBitmap(source, 0f, 0f, null)
-            return output
+            return@traceOperation output
         }
 
         val srcPixels = IntArray(w * h)
@@ -366,7 +384,7 @@ object DocumentScannerEngine {
         }
 
         output.setPixels(outPixels, 0, w, 0, 0, w, h)
-        return output
+        output
     }
 
     /**
@@ -445,7 +463,12 @@ object DocumentScannerEngine {
         pages: List<Bitmap>,
         outputFormat: OutputFormat,
         baseName: String
-    ): List<ExportableFile> {
+    ): List<ExportableFile> = AppLogger.traceOperation(
+        tag = "DocScanner",
+        operation = "exportScanPagesAsImages",
+        details = "pages=${pages.size}, format=${outputFormat.displayName}",
+        onSuccessDetails = { list -> "exported=${list.size} files" }
+    ) {
         ToolkitExportHelper.clearExportsSubfolder(context, "scanner_imgs")
         val cleanBase = baseName.ifBlank { "ImageConv_Scan" }
         val results = mutableListOf<ExportableFile>()
@@ -480,6 +503,6 @@ object DocumentScannerEngine {
                 if (bmp !== raw && !bmp.isRecycled) bmp.recycle()
             }
         }
-        return results
+        results
     }
 }

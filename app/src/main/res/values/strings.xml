@@ -86,4 +86,42 @@
     <string name="developer_github_label">GitHub</string>
     <string name="developer_github_handle">@ayush9942</string>
     <string name="unable_to_open_link">Unable to open link. No compatible app or browser found.</string>
+
+    <!-- Developer Logs & Crash Reporting (Settings) -->
+    <string name="settings_developer_section">Developer</string>
+    <string name="settings_developer_logs_title">Developer Logs</string>
+    <string name="settings_developer_logs_desc">Inspect live app logs, filter errors, review local crash reports, and export diagnostics without ADB.</string>
+    <string name="developer_logs_title">Developer Logs</string>
+    <string name="developer_logs_subtitle">Local Diagnostics</string>
+    <string name="developer_logs_tab_live">Live Logs</string>
+    <string name="developer_logs_tab_crashes">Crash Reports</string>
+    <string name="developer_logs_search_hint">Search logs, tags, or errors…</string>
+    <string name="developer_logs_search_clear_cd">Clear search query</string>
+    <string name="developer_logs_filter_all">All</string>
+    <string name="developer_logs_copy_all">Copy All</string>
+    <string name="developer_logs_export_txt">Export .txt</string>
+    <string name="developer_logs_clear">Clear</string>
+    <string name="developer_logs_copy_entry_cd">Copy log entry</string>
+    <string name="developer_logs_copy_crash_cd">Copy crash report</string>
+    <string name="developer_logs_export_crash_cd">Export crash report as text</string>
+    <string name="developer_logs_delete_crash_cd">Delete crash report</string>
+    <string name="developer_logs_copied_entry">Log entry copied to clipboard.</string>
+    <string name="developer_logs_copied_all">Copied %1$d log entries to clipboard.</string>
+    <string name="developer_logs_copied_crash">Crash report copied to clipboard.</string>
+    <string name="developer_logs_exported_ok">Logs exported as .txt file.</string>
+    <string name="developer_logs_exported_failed">Unable to export logs to the selected file.</string>
+    <string name="developer_logs_cleared">Developer logs cleared.</string>
+    <string name="developer_logs_crashes_cleared">Saved crash reports cleared.</string>
+    <string name="developer_logs_clear_confirm_title">Clear Developer Logs?</string>
+    <string name="developer_logs_clear_confirm_body">This removes all local activity logs from private storage. Saved crash reports are kept separately.</string>
+    <string name="developer_logs_clear_crashes_title">Clear Crash Reports?</string>
+    <string name="developer_logs_clear_crashes_body">This permanently removes all locally saved crash reports from this device.</string>
+    <string name="developer_logs_empty_title">No matching log entries</string>
+    <string name="developer_logs_empty_body">Use any ImageConv tool to see live operational logs, timing metrics, and error diagnostics here.</string>
+    <string name="developer_logs_no_crashes_title">No crash reports recorded</string>
+    <string name="developer_logs_no_crashes_body">If ImageConv ever encounters an unexpected crash, the stack trace and device info are saved here automatically before exit.</string>
+    <string name="developer_logs_storage_title">Local Log Storage</string>
+    <string name="developer_logs_privacy_note">Stored privately on device with automatic rotation. Personal images and file contents are never logged or uploaded.</string>
+    <string name="developer_logs_action_cancel">Cancel</string>
+    <string name="developer_logs_action_confirm_clear">Clear</string>
 </resources>

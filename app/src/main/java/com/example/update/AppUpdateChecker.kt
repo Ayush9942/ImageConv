@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.example.BuildConfig
+import com.example.logging.AppLogger
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -81,23 +82,28 @@ object AppUpdateChecker {
                         ?: return UpdateCheckState.UpToDate(currentVersion)
 
                     if (isNewerVersion(info.latestVersion, currentVersion)) {
+                        AppLogger.i("UpdateChecker", "Update available: v${info.latestVersion} (installed v$currentVersion)")
                         UpdateCheckState.UpdateAvailable(info)
                     } else {
+                        AppLogger.d("UpdateChecker", "App is up to date (installed v$currentVersion, latest v${info.latestVersion})")
                         UpdateCheckState.UpToDate(currentVersion)
                     }
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> {
-                    // Repository has no published GitHub Release yet
+                    AppLogger.d("UpdateChecker", "No published GitHub release found (HTTP 404)")
                     UpdateCheckState.UpToDate(currentVersion)
                 }
                 HttpURLConnection.HTTP_FORBIDDEN -> {
+                    AppLogger.w("UpdateChecker", "GitHub Releases API rate limit reached (HTTP 403)")
                     UpdateCheckState.Error("GitHub rate limit reached. Try again later or open GitHub Releases.")
                 }
                 else -> {
+                    AppLogger.w("UpdateChecker", "Unexpected HTTP status $statusCode while checking for updates")
                     UpdateCheckState.Error("Could not check for updates (HTTP $statusCode).")
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLogger.w("UpdateChecker", "Update check could not reach GitHub (${e.javaClass.simpleName})")
             UpdateCheckState.Error("Unable to reach GitHub. Check your internet connection and try again.")
         } finally {
             connection?.disconnect()

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.BrightnessAuto
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Person
@@ -62,10 +64,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.ImageStorageRepository
 import com.example.data.ThemeMode
 import com.example.data.ToolkitExportHelper
+import com.example.logging.AppLogger
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
@@ -86,6 +92,7 @@ fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onNavigateBack: () -> Unit,
+    onOpenDeveloperLogs: () -> Unit = {},
     updateState: UpdateCheckState = UpdateCheckState.Idle,
     onCheckForUpdates: () -> Unit = {},
     showBackButton: Boolean = false,
@@ -97,6 +104,9 @@ fun SettingsScreen(
     val installedVersion = remember(context) { resolveInstalledVersionName(context) }
     val linkErrorText = stringResource(R.string.unable_to_open_link)
     val cacheClearedText = stringResource(R.string.settings_cache_cleared)
+    val logEntries by AppLogger.logs.collectAsStateWithLifecycle()
+    val crashReports by AppLogger.crashReports.collectAsStateWithLifecycle()
+    val logStorageUsageBytes by AppLogger.storageUsageBytes.collectAsStateWithLifecycle()
 
     val handleOpenExternalLink: (String) -> Unit = { url ->
         val opened = openExternalLink(context, url)
@@ -146,6 +156,14 @@ fun SettingsScreen(
                     updateState = updateState,
                     onCheckForUpdates = onCheckForUpdates,
                     onOpenDownloadUrl = { url -> handleOpenExternalLink(url) }
+                )
+
+                SettingsSectionHeader(text = stringResource(R.string.settings_developer_section))
+                DeveloperLogsEntryCard(
+                    logCount = logEntries.size,
+                    crashCount = crashReports.size,
+                    storageUsageBytes = logStorageUsageBytes,
+                    onClick = onOpenDeveloperLogs
                 )
 
                 SettingsSectionHeader(text = stringResource(R.string.settings_about_developer_section))
@@ -352,6 +370,101 @@ private fun CacheManagementCard(
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DeveloperLogsEntryCard(
+    logCount: Int,
+    crashCount: Int,
+    storageUsageBytes: Long,
+    onClick: () -> Unit
+) {
+    val usageLabel = ImageStorageRepository.formatFileSize(storageUsageBytes)
+    val hasCrashes = crashCount > 0
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .testTag("settings_developer_logs_entry"),
+        cornerRadius = 24.dp,
+        tone = if (hasCrashes) GlassTone.Error else GlassTone.Neutral,
+        contentPadding = PaddingValues(16.dp),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (hasCrashes) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Terminal,
+                    contentDescription = null,
+                    tint = if (hasCrashes) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(9.dp)
+                        .size(20.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_developer_logs_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (hasCrashes) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
+                        ) {
+                            Text(
+                                text = "$crashCount crash${if (crashCount == 1) "" else "es"}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.settings_developer_logs_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "$logCount log${if (logCount == 1) "" else "s"}  •  $usageLabel stored locally",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = stringResource(R.string.settings_developer_logs_title),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

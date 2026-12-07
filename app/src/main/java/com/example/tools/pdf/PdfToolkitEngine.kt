@@ -11,6 +11,7 @@ import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.ToolkitExportHelper
+import com.example.logging.AppLogger
 import com.example.tools.image.ImageToolkitEngine
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -105,6 +106,7 @@ object PdfToolkitEngine {
                 if (!initialized) {
                     PDFBoxResourceLoader.init(context.applicationContext)
                     initialized = true
+                    AppLogger.d("PdfTools", "PDFBoxResourceLoader initialized")
                 }
             }
         }
@@ -148,7 +150,12 @@ object PdfToolkitEngine {
         marginPt: Float,
         customName: String,
         onProgress: (Float) -> Unit = {}
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "imagesToPdf",
+        details = "images=${imageUris.size}, pageSize=${pageSizeOption.name}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         require(imageUris.isNotEmpty()) { "Select at least one image." }
         var totalSourceBytes = 0L
@@ -197,7 +204,7 @@ object PdfToolkitEngine {
             document.save(outFile)
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -216,7 +223,12 @@ object PdfToolkitEngine {
         bitmaps: List<Bitmap>,
         customName: String,
         onProgress: (Float) -> Unit = {}
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "scanBitmapsToPdf",
+        details = "pages=${bitmaps.size}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         require(bitmaps.isNotEmpty()) { "No scanned pages to export." }
 
@@ -254,7 +266,7 @@ object PdfToolkitEngine {
             document.save(outFile)
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -273,7 +285,12 @@ object PdfToolkitEngine {
         renderWidthPx: Int,
         baseName: String,
         onProgress: (Float) -> Unit = {}
-    ): List<ExportableFile> {
+    ): List<ExportableFile> = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "pdfToImages",
+        details = "pages=${pageIndices.size}, format=${outputFormat.displayName}, width=${renderWidthPx}px",
+        onSuccessDetails = { list -> "rendered=${list.size} images" }
+    ) {
         ToolkitExportHelper.clearExportsSubfolder(context, "pdf_to_img")
         val results = mutableListOf<ExportableFile>()
 
@@ -320,7 +337,7 @@ object PdfToolkitEngine {
                 }
             }
         }
-        return results
+        results
     }
 
     // 3. PDF COMPRESSOR
@@ -332,7 +349,12 @@ object PdfToolkitEngine {
         targetWidthPx: Int,
         customName: String,
         onProgress: (Float) -> Unit = {}
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "compressPdf",
+        details = "srcSize=${pdfFile.length()}B, quality=${(jpegQuality * 100).roundToInt()}%, width=${targetWidthPx}px",
+        onSuccessDetails = { out -> "${out.originalSizeBytes}B -> ${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val origSize = pdfFile.length()
         val outFile = ToolkitExportHelper.createTempExportFile(
@@ -374,7 +396,7 @@ object PdfToolkitEngine {
             }
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -390,7 +412,12 @@ object PdfToolkitEngine {
         context: Context,
         pdfFiles: List<File>,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "mergePdfs",
+        details = "files=${pdfFiles.size}",
+        onSuccessDetails = { out -> "mergedSize=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         require(pdfFiles.size >= 2) { "Select at least two PDF files to merge." }
 
@@ -407,7 +434,7 @@ object PdfToolkitEngine {
         pdfFiles.forEach { merger.addSource(it) }
         merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -425,7 +452,12 @@ object PdfToolkitEngine {
         rangeExpression: String,
         splitEachPageSeparately: Boolean,
         baseName: String
-    ): List<ExportableFile> {
+    ): List<ExportableFile> = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "splitPdf",
+        details = "separate=$splitEachPageSeparately, range='${rangeExpression.ifBlank { "all" }}'",
+        onSuccessDetails = { list -> "outputs=${list.size}" }
+    ) {
         ensureInit(context)
         ToolkitExportHelper.clearExportsSubfolder(context, "pdf_split")
         val outputs = mutableListOf<ExportableFile>()
@@ -486,7 +518,7 @@ object PdfToolkitEngine {
                 )
             }
         }
-        return outputs
+        outputs
     }
 
     // 6. ADD PAGES TO PDF (Insert images or pages from another PDF at chosen position)
@@ -498,7 +530,12 @@ object PdfToolkitEngine {
         additionalImages: List<Uri>,
         insertAtOneBased: Int,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "addPagesToPdf",
+        details = "extraPdf=${additionalPdf != null}, extraImages=${additionalImages.size}, atPage=$insertAtOneBased",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val outFile = ToolkitExportHelper.createTempExportFile(
             context = context,
@@ -561,7 +598,7 @@ object PdfToolkitEngine {
             }
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -578,7 +615,12 @@ object PdfToolkitEngine {
         pdfFile: File,
         pagesToRemoveZeroBased: Set<Int>,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "removePages",
+        details = "removing=${pagesToRemoveZeroBased.size} pages",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val outFile = ToolkitExportHelper.createTempExportFile(
             context = context,
@@ -596,7 +638,7 @@ object PdfToolkitEngine {
             }
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -613,7 +655,12 @@ object PdfToolkitEngine {
         pdfFile: File,
         newZeroBasedOrder: List<Int>,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "reorderPages",
+        details = "pages=${newZeroBasedOrder.size}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val outFile = ToolkitExportHelper.createTempExportFile(
             context = context,
@@ -631,7 +678,7 @@ object PdfToolkitEngine {
             }
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -649,7 +696,12 @@ object PdfToolkitEngine {
         targetPagesZeroBased: Set<Int>,
         rotationDegrees: Int,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "rotatePdfPages",
+        details = "degrees=$rotationDegrees, targetCount=${if (targetPagesZeroBased.isEmpty()) "all" else targetPagesZeroBased.size}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val outFile = ToolkitExportHelper.createTempExportFile(
             context = context,
@@ -668,7 +720,7 @@ object PdfToolkitEngine {
             doc.save(outFile)
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -685,7 +737,12 @@ object PdfToolkitEngine {
         pdfFile: File,
         spec: PdfEditOverlaySpec,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "applyPdfEdits",
+        details = "page=${spec.pageIndex + 1}, text=${spec.textContent.isNotBlank()}, highlight=${spec.addHighlight}, sig=${spec.signatureBitmap != null}, watermark=${spec.watermarkText.isNotBlank()}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val outFile = ToolkitExportHelper.createTempExportFile(
             context = context,
@@ -776,7 +833,7 @@ object PdfToolkitEngine {
             doc.save(outFile)
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -788,28 +845,34 @@ object PdfToolkitEngine {
 
     // 11. PDF METADATA VIEWER
     @Throws(IOException::class)
-    fun readPdfMetadata(context: Context, pdfFile: File, displayName: String): PdfMetadataInfo {
-        ensureInit(context)
-        val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-        PDDocument.load(pdfFile).use { doc ->
-            val info = doc.documentInformation
-            return PdfMetadataInfo(
-                fileName = displayName,
-                fileSizeBytes = pdfFile.length(),
-                pageCount = doc.numberOfPages,
-                pdfVersion = doc.version.toString(),
-                isEncrypted = doc.isEncrypted,
-                title = info?.title.orEmpty().ifBlank { "—" },
-                author = info?.author.orEmpty().ifBlank { "—" },
-                subject = info?.subject.orEmpty().ifBlank { "—" },
-                keywords = info?.keywords.orEmpty().ifBlank { "—" },
-                creator = info?.creator.orEmpty().ifBlank { "—" },
-                producer = info?.producer.orEmpty().ifBlank { "—" },
-                creationDate = info?.creationDate?.time?.let { df.format(it) } ?: "—",
-                modificationDate = info?.modificationDate?.time?.let { df.format(it) } ?: "—"
-            )
+    fun readPdfMetadata(context: Context, pdfFile: File, displayName: String): PdfMetadataInfo =
+        AppLogger.traceOperation(
+            tag = "PdfTools",
+            operation = "readPdfMetadata",
+            details = "size=${pdfFile.length()}B",
+            onSuccessDetails = { meta -> "pages=${meta.pageCount}, pdfVersion=${meta.pdfVersion}, encrypted=${meta.isEncrypted}" }
+        ) {
+            ensureInit(context)
+            val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            PDDocument.load(pdfFile).use { doc ->
+                val info = doc.documentInformation
+                PdfMetadataInfo(
+                    fileName = displayName,
+                    fileSizeBytes = pdfFile.length(),
+                    pageCount = doc.numberOfPages,
+                    pdfVersion = doc.version.toString(),
+                    isEncrypted = doc.isEncrypted,
+                    title = info?.title.orEmpty().ifBlank { "—" },
+                    author = info?.author.orEmpty().ifBlank { "—" },
+                    subject = info?.subject.orEmpty().ifBlank { "—" },
+                    keywords = info?.keywords.orEmpty().ifBlank { "—" },
+                    creator = info?.creator.orEmpty().ifBlank { "—" },
+                    producer = info?.producer.orEmpty().ifBlank { "—" },
+                    creationDate = info?.creationDate?.time?.let { df.format(it) } ?: "—",
+                    modificationDate = info?.modificationDate?.time?.let { df.format(it) } ?: "—"
+                )
+            }
         }
-    }
 
     // 12. PAGE NUMBERING
     @Throws(IOException::class)
@@ -820,7 +883,12 @@ object PdfToolkitEngine {
         format: PageNumberFormat,
         fontSize: Float,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "addPageNumbers",
+        details = "pos=${position.name}, format=${format.name}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         val outFile = ToolkitExportHelper.createTempExportFile(
             context = context,
@@ -866,7 +934,7 @@ object PdfToolkitEngine {
             doc.save(outFile)
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",
@@ -886,7 +954,12 @@ object PdfToolkitEngine {
         allowPrinting: Boolean,
         allowCopying: Boolean,
         customName: String
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "PdfTools",
+        operation = "protectPdfWithPassword",
+        details = "print=$allowPrinting, copy=$allowCopying, ownerPassSet=${ownerPassword.isNotBlank()}",
+        onSuccessDetails = { out -> "size=${out.sizeBytes}B" }
+    ) {
         ensureInit(context)
         require(userPassword.isNotBlank()) { "Please enter a password." }
         val outFile = ToolkitExportHelper.createTempExportFile(
@@ -910,7 +983,7 @@ object PdfToolkitEngine {
             doc.save(outFile)
         }
 
-        return ExportableFile(
+        ExportableFile(
             file = outFile,
             fileName = outFile.name,
             mimeType = "application/pdf",

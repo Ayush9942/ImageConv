@@ -42,8 +42,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.ThemeMode
+import com.example.logging.AppLogger
+import com.example.ui.DeveloperLogsScreen
 import com.example.ui.PdfHubScreen
 import com.example.ui.PixelConvertScreen
+import com.example.ui.ROUTE_DEVELOPER_LOGS
 import com.example.ui.ROUTE_SETTINGS
 import com.example.ui.ROUTE_TOOLS
 import com.example.ui.ROUTE_TOOL_BASE64
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLogger.init(applicationContext)
         enableEdgeToEdge()
 
         if (savedInstanceState == null) {
@@ -151,6 +155,7 @@ class MainActivity : ComponentActivity() {
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
         if (sharedUri != null) {
+            AppLogger.i("Navigation", "Received external ACTION_SEND image intent (mime=$type)")
             viewModel.onImageSelected(sharedUri)
             openConverterFromShare = true
         }
@@ -290,6 +295,7 @@ private fun ImageConvNavHost(
     val goBack: () -> Unit = { navController.navigateUp() }
     val pagerScope = rememberCoroutineScope()
     val openTool: (String) -> Unit = { route ->
+        AppLogger.d("Navigation", "Opened tool route: $route")
         navController.navigate(route) {
             launchSingleTop = true
         }
@@ -348,10 +354,20 @@ private fun ImageConvNavHost(
                 themeMode = themeMode,
                 onThemeModeSelected = viewModel::onThemeModeSelected,
                 onNavigateBack = goBack,
+                onOpenDeveloperLogs = {
+                    navController.navigate(ROUTE_DEVELOPER_LOGS) {
+                        launchSingleTop = true
+                    }
+                },
                 updateState = updateState,
                 onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                 showBackButton = true
             )
+        }
+
+        // Built-in Developer Logs & Crash Reports (exclusively accessible from Settings)
+        composable(route = ROUTE_DEVELOPER_LOGS) {
+            DeveloperLogsScreen(onNavigateBack = goBack)
         }
 
         // Image Tools (5)

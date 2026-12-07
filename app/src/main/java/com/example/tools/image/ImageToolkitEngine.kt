@@ -16,6 +16,7 @@ import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.ToolkitExportHelper
+import com.example.logging.AppLogger
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -163,7 +164,12 @@ object ImageToolkitEngine {
         quality: Int,
         targetSizeKb: Int?,
         customName: String?
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "ImageTools",
+        operation = "compressImage",
+        details = "format=${outputFormat.displayName}, quality=$quality, targetKb=${targetSizeKb ?: "auto"}",
+        onSuccessDetails = { out -> "${out.width}x${out.height}, ${out.originalSizeBytes}B -> ${out.sizeBytes}B" }
+    ) {
         val (source, origSize) = decodeFullBitmap(context, uri)
         val displayName = ToolkitExportHelper.queryDisplayName(context, uri, "compressed")
         val base = customName?.takeIf { it.isNotBlank() }
@@ -190,7 +196,7 @@ object ImageToolkitEngine {
             )
             FileOutputStream(outFile).use { it.write(finalBytes) }
 
-            return ExportableFile(
+            return@traceOperation ExportableFile(
                 file = outFile,
                 fileName = outFile.name,
                 mimeType = outputFormat.mimeType,
@@ -272,7 +278,12 @@ object ImageToolkitEngine {
         outputFormat: OutputFormat,
         quality: Int,
         customName: String?
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "ImageTools",
+        operation = "resizeImage",
+        details = "target=${targetWidth}x${targetHeight}, format=${outputFormat.displayName}, quality=$quality",
+        onSuccessDetails = { out -> "${out.width}x${out.height}, size=${out.sizeBytes}B" }
+    ) {
         val (source, origSize) = decodeFullBitmap(context, uri)
         val safeW = targetWidth.coerceIn(1, 10000)
         val safeH = targetHeight.coerceIn(1, 10000)
@@ -292,7 +303,7 @@ object ImageToolkitEngine {
             FileOutputStream(outFile).use { out ->
                 ImageConverter.encodeBitmap(resized, outputFormat, quality, hasAlpha, out)
             }
-            return ExportableFile(
+            return@traceOperation ExportableFile(
                 file = outFile,
                 fileName = outFile.name,
                 mimeType = outputFormat.mimeType,
@@ -460,7 +471,12 @@ object ImageToolkitEngine {
         outputFormat: OutputFormat,
         quality: Int,
         customName: String?
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "ImageTools",
+        operation = "exportEditedImage",
+        details = "filter=${params.filter.name}, rot=${params.rotationDegrees}, format=${outputFormat.displayName}",
+        onSuccessDetails = { out -> "${out.width}x${out.height}, size=${out.sizeBytes}B" }
+    ) {
         val (source, origSize) = decodeFullBitmap(context, uri)
         val edited = applyEdits(source, params)
         val displayName = ToolkitExportHelper.queryDisplayName(context, uri, "edited")
@@ -477,7 +493,7 @@ object ImageToolkitEngine {
             FileOutputStream(outFile).use { out ->
                 ImageConverter.encodeBitmap(edited, outputFormat, quality, hasAlpha, out)
             }
-            return ExportableFile(
+            return@traceOperation ExportableFile(
                 file = outFile,
                 fileName = outFile.name,
                 mimeType = outputFormat.mimeType,
@@ -497,9 +513,13 @@ object ImageToolkitEngine {
     /**
      * Reads EXIF tags using AndroidX ExifInterface.
      */
-    fun readExifMetadata(context: Context, uri: Uri): ExifMetadata {
+    fun readExifMetadata(context: Context, uri: Uri): ExifMetadata = AppLogger.traceOperation(
+        tag = "ImageTools",
+        operation = "readExifMetadata",
+        onSuccessDetails = { meta -> "dimensions=${meta.dimensions}, orientation=${meta.orientation}" }
+    ) {
         val temp = ToolkitExportHelper.copyUriToTempFile(context, uri, "exif_read", "tmp")
-        return try {
+        try {
             val exif = ExifInterface(temp.absolutePath)
             val latLong = exif.latLong
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -543,7 +563,11 @@ object ImageToolkitEngine {
         metadata: ExifMetadata,
         stripAll: Boolean,
         customName: String?
-    ): ExportableFile {
+    ): ExportableFile = AppLogger.traceOperation(
+        tag = "ImageTools",
+        operation = if (stripAll) "stripExifMetadata" else "saveExifMetadata",
+        onSuccessDetails = { out -> "${out.width}x${out.height}, size=${out.sizeBytes}B" }
+    ) {
         val displayName = ToolkitExportHelper.queryDisplayName(context, uri, "metadata")
         val base = customName?.takeIf { it.isNotBlank() }
             ?: "${ImageStorageRepository.stripExtension(displayName)}_${if (stripAll) "clean" else "exif"}"
@@ -637,7 +661,7 @@ object ImageToolkitEngine {
             }
             exif.saveAttributes()
 
-            return ExportableFile(
+            return@traceOperation ExportableFile(
                 file = outFile,
                 fileName = outFile.name,
                 mimeType = "image/jpeg",

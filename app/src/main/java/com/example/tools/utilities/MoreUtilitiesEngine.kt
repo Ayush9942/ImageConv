@@ -15,6 +15,7 @@ import com.example.converter.ImageConverter
 import com.example.data.ExportableFile
 import com.example.data.OutputFormat
 import com.example.data.ToolkitExportHelper
+import com.example.logging.AppLogger
 import com.example.tools.image.ImageToolkitEngine
 import com.example.tools.pdf.PdfToolkitEngine
 import com.google.mlkit.vision.common.InputImage
@@ -57,10 +58,15 @@ data class SvgMetadata(
 object MoreUtilitiesEngine {
 
     // 1. OCR TEXT EXTRACTOR (On-device ML Kit)
-    suspend fun extractTextFromBitmap(bitmap: Bitmap): String {
+    suspend fun extractTextFromBitmap(bitmap: Bitmap): String = AppLogger.traceSuspendOperation(
+        tag = "Utilities",
+        operation = "ocrBitmap",
+        details = "${bitmap.width}x${bitmap.height}",
+        onSuccessDetails = { text -> "chars=${text.length}" }
+    ) {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val input = InputImage.fromBitmap(bitmap, 0)
-        return try {
+        try {
             suspendCancellableCoroutine { cont ->
                 recognizer.process(input)
                     .addOnSuccessListener { visionText ->
@@ -78,9 +84,14 @@ object MoreUtilitiesEngine {
     suspend fun extractTextFromPdf(
         pdfFile: File,
         onProgress: (Float) -> Unit = {}
-    ): String {
+    ): String = AppLogger.traceSuspendOperation(
+        tag = "Utilities",
+        operation = "ocrPdf",
+        details = "size=${pdfFile.length()}B",
+        onSuccessDetails = { text -> "chars=${text.length}" }
+    ) {
         val pageCount = PdfToolkitEngine.getPageCount(pdfFile)
-        if (pageCount <= 0) return ""
+        if (pageCount <= 0) return@traceSuspendOperation ""
         val builder = StringBuilder()
 
         for (idx in 0 until pageCount) {
@@ -97,7 +108,7 @@ object MoreUtilitiesEngine {
             }
             onProgress((idx + 1f) / pageCount.toFloat())
         }
-        return builder.toString().trim()
+        builder.toString().trim()
     }
 
     @Throws(IOException::class)
@@ -130,17 +141,27 @@ object MoreUtilitiesEngine {
         context: Context,
         uri: Uri,
         includeDataUriPrefix: Boolean
-    ): Pair<String, Long> {
+    ): Pair<String, Long> = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "encodeBase64",
+        details = "dataUriPrefix=$includeDataUriPrefix",
+        onSuccessDetails = { (out, bytesLen) -> "raw=${bytesLen}B, encodedChars=${out.length}" }
+    ) {
         val mime = context.contentResolver.getType(uri) ?: "image/png"
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IOException("Could not read selected image.")
         val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val output = if (includeDataUriPrefix) "data:$mime;base64,$encoded" else encoded
-        return output to bytes.size.toLong()
+        output to bytes.size.toLong()
     }
 
     @Throws(IllegalArgumentException::class)
-    fun decodeBase64ToBitmap(rawInput: String): Bitmap {
+    fun decodeBase64ToBitmap(rawInput: String): Bitmap = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "decodeBase64",
+        details = "inputChars=${rawInput.length}",
+        onSuccessDetails = { bmp -> "${bmp.width}x${bmp.height}" }
+    ) {
         val cleaned = rawInput.trim().let { input ->
             val commaIdx = input.indexOf(',')
             if (input.startsWith("data:", ignoreCase = true) && commaIdx >= 0) {
@@ -156,7 +177,7 @@ object MoreUtilitiesEngine {
         } catch (e: Exception) {
             throw IllegalArgumentException("Invalid Base64 data: ${e.message}")
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IllegalArgumentException("Decoded bytes are not a supported image format.")
     }
 
@@ -300,7 +321,12 @@ object MoreUtilitiesEngine {
         spacingPx: Int,
         darkBackground: Boolean,
         showCaptions: Boolean
-    ): Bitmap {
+    ): Bitmap = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "createContactSheet",
+        details = "images=${uris.size}, cols=$columns, darkBg=$darkBackground",
+        onSuccessDetails = { out -> "${out.width}x${out.height}" }
+    ) {
         require(uris.isNotEmpty()) { "Select at least one image." }
         val cols = columns.coerceIn(1, 6)
         val rows = ceil(uris.size.toDouble() / cols.toDouble()).toInt()
@@ -369,18 +395,25 @@ object MoreUtilitiesEngine {
                 )
             }
         }
-        return output
+        output
     }
 
     // 5. SVG VIEWER & RENDERER
-    fun parseSvgFromUri(context: Context, uri: Uri): SVG {
+    fun parseSvgFromUri(context: Context, uri: Uri): SVG = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "parseSvgFromUri"
+    ) {
         val stream = context.contentResolver.openInputStream(uri)
             ?: throw IOException("Could not open SVG file.")
-        return stream.use { SVG.getFromInputStream(it) }
+        stream.use { SVG.getFromInputStream(it) }
     }
 
-    fun parseSvgFromString(svgXml: String): SVG {
-        return SVG.getFromString(svgXml)
+    fun parseSvgFromString(svgXml: String): SVG = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "parseSvgFromXml",
+        details = "chars=${svgXml.length}"
+    ) {
+        SVG.getFromString(svgXml)
     }
 
     fun inspectSvg(svg: SVG): SvgMetadata {
@@ -412,7 +445,12 @@ object MoreUtilitiesEngine {
         svg: SVG,
         scaleMultiplier: Float = 1f,
         backgroundColor: Int? = null
-    ): Bitmap {
+    ): Bitmap = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "renderSvgToBitmap",
+        details = "scale=${scaleMultiplier}x",
+        onSuccessDetails = { bmp -> "${bmp.width}x${bmp.height}" }
+    ) {
         val meta = inspectSvg(svg)
         val baseLongest = max(meta.widthPx, meta.heightPx).coerceAtLeast(64f)
         val normScale = if (baseLongest < 256f) 512f / baseLongest else 1f
@@ -428,6 +466,6 @@ object MoreUtilitiesEngine {
             canvas.drawColor(backgroundColor)
         }
         svg.renderToCanvas(canvas)
-        return bitmap
+        bitmap
     }
 }

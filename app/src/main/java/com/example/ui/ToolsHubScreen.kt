@@ -91,6 +91,7 @@ import com.example.update.UpdateCheckState
 
 const val ROUTE_TOOLS = "tools_hub"
 const val ROUTE_SETTINGS = "settings"
+const val ROUTE_DEVELOPER_LOGS = "settings_developer_logs"
 
 // Image Tools (5)
 const val ROUTE_TOOL_CONVERTER = "tool_converter"

@@ -12,6 +12,7 @@ import com.example.data.ConversionStatus
 import com.example.data.OutputFormat
 import com.example.data.PixelConvertUiState
 import com.example.data.ThemeMode
+import com.example.logging.AppLogger
 import com.example.update.AppUpdateChecker
 import com.example.update.UpdateCheckState
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +97,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             } catch (e: Exception) {
+                AppLogger.e("FormatConverter", "Unexpected error while loading selected image", e)
                 _uiState.update {
                     it.copy(
                         status = ConversionStatus.Error(
@@ -142,6 +144,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             } catch (e: Exception) {
+                AppLogger.e("FormatConverter", "Failed to apply inline edited image", e)
                 _uiState.update {
                     it.copy(
                         status = ConversionStatus.Error(
@@ -220,6 +223,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
         if (granted && shouldRetry) {
             transferToGallery()
         } else if (!granted) {
+            AppLogger.w("FormatConverter", "Legacy storage permission denied when transferring to Gallery")
             _uiState.update {
                 it.copy(
                     status = ConversionStatus.Error(
@@ -266,6 +270,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             } catch (e: Exception) {
+                AppLogger.e("FormatConverter", "Unexpected error during image conversion", e)
                 _uiState.update {
                     it.copy(
                         status = ConversionStatus.Error(
@@ -308,6 +313,7 @@ class PixelConvertViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             } catch (e: Exception) {
+                AppLogger.e("FormatConverter", "Unexpected error while transferring image to Gallery", e)
                 _uiState.update {
                     it.copy(
                         status = ConversionStatus.Error(
