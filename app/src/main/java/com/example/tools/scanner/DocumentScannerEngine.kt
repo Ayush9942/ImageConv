@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import com.example.converter.ImageConverter
 import com.example.data.ExportableFile
 import com.example.data.OutputFormat
@@ -225,6 +226,55 @@ object DocumentScannerEngine {
     }
 
     /**
+     * Checks whether the 4 normalized points form a strictly convex, non-self-intersecting
+     * clockwise quadrilateral (TL -> TR -> BR -> BL) with reasonable area.
+     */
+    fun isValidConvexQuad(
+        pts: List<NormalizedPoint>,
+        minArea: Float = 0.008f
+    ): Boolean {
+        if (pts.size != 4) return false
+        for (i in 0 until 4) {
+            val a = pts[i]
+            val b = pts[(i + 1) % 4]
+            val c = pts[(i + 2) % 4]
+            // Screen coordinates (Y down): clockwise turn has positive 2D cross product (b-a) x (c-b)
+            val cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            if (cross <= 1e-4f) return false
+        }
+        return polygonArea(pts[0], pts[1], pts[2], pts[3]) >= minArea
+    }
+
+    /**
+     * Clamps 4 normalized points to [0, 1] and arranges them in canonical clockwise order
+     * starting from Top-Left (TL, TR, BR, BL) so Matrix.setPolyToPoly always receives
+     * a consistent vertex winding.
+     */
+    fun canonicalizeCorners(corners: List<NormalizedPoint>): List<NormalizedPoint> {
+        if (corners.size != 4) return defaultCorners()
+        val clamped = corners.map { NormalizedPoint(it.x.coerceIn(0f, 1f), it.y.coerceIn(0f, 1f)) }
+        if (isValidConvexQuad(clamped)) return clamped
+
+        val cx = clamped.sumOf { it.x.toDouble() }.toFloat() / 4f
+        val cy = clamped.sumOf { it.y.toDouble() }.toFloat() / 4f
+        // Sort clockwise in Y-down screen coordinates using atan2(y - cy, x - cx)
+        val sorted = clamped.sortedBy { pt ->
+            kotlin.math.atan2((pt.y - cy).toDouble(), (pt.x - cx).toDouble())
+        }
+        // Rotate list so index 0 is Top-Left (minimum x + y)
+        var tlIdx = 0
+        var bestSum = Float.MAX_VALUE
+        sorted.forEachIndexed { idx, pt ->
+            val sum = pt.x + pt.y
+            if (sum < bestSum) {
+                bestSum = sum
+                tlIdx = idx
+            }
+        }
+        return List(4) { i -> sorted[(tlIdx + i) % 4] }
+    }
+
+    /**
      * Warps the arbitrary 4-corner document quadrilateral into a flat, upright rectangular Bitmap.
      */
     fun perspectiveCorrect(
@@ -237,7 +287,7 @@ object DocumentScannerEngine {
         details = "src=${source.width}x${source.height}",
         onSuccessDetails = { out -> "warped=${out.width}x${out.height}" }
     ) {
-        val pts = if (corners.size == 4) corners else defaultCorners()
+        val pts = canonicalizeCorners(corners)
         val sw = source.width.toFloat()
         val sh = source.height.toFloat()
 
@@ -274,7 +324,7 @@ object DocumentScannerEngine {
         )
 
         val matrix = Matrix()
-        val mapped = matrix.setPolyToPoly(srcPoly, 0, dstPoly, 0, 4)
+        val mapped = isValidConvexQuad(pts) && matrix.setPolyToPoly(srcPoly, 0, dstPoly, 0, 4)
 
         val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         output.eraseColor(Color.WHITE)
@@ -284,10 +334,14 @@ object DocumentScannerEngine {
         if (mapped) {
             canvas.drawBitmap(source, matrix, paint)
         } else {
-            AppLogger.w("DocScanner", "Degenerate crop polygon; falling back to scaled image")
-            val fallback = Bitmap.createScaledBitmap(source, outW, outH, true)
-            canvas.drawBitmap(fallback, 0f, 0f, paint)
-            if (fallback !== source && !fallback.isRecycled) fallback.recycle()
+            AppLogger.w("DocScanner", "Degenerate crop polygon; falling back to bounding-box crop")
+            val minX = minOf(x0, x1, x2, x3).roundToInt().coerceIn(0, (source.width - 1).coerceAtLeast(0))
+            val minY = minOf(y0, y1, y2, y3).roundToInt().coerceIn(0, (source.height - 1).coerceAtLeast(0))
+            val maxX = maxOf(x0, x1, x2, x3).roundToInt().coerceIn(minX + 1, source.width)
+            val maxY = maxOf(y0, y1, y2, y3).roundToInt().coerceIn(minY + 1, source.height)
+            val srcRect = Rect(minX, minY, maxX, maxY)
+            val dstRect = Rect(0, 0, outW, outH)
+            canvas.drawBitmap(source, srcRect, dstRect, paint)
         }
         output
     }

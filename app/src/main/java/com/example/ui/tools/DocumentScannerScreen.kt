@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +84,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.ExportableFile
@@ -109,6 +113,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private enum class ScannerStage {
     CAPTURE_OR_PAGES,
@@ -303,7 +308,7 @@ fun DocumentScannerScreen(onNavigateBack: () -> Unit) {
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Drag the 4 corners onto the page edges",
+                            text = "Drag corners or edges to frame the page",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
@@ -982,17 +987,24 @@ private fun CornerAdjustmentCanvas(
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
+    // 0..3 = TL, TR, BR, BL corners; 4..7 = Top, Right, Bottom, Left edge midpoints; -1 = idle
     var activeHandle by remember { mutableIntStateOf(-1) }
     val density = LocalDensity.current
-    val insetPx = with(density) { 18.dp.toPx() }
+    val insetPx = with(density) { 22.dp.toPx() }
+    val cornerHitRadiusPx = with(density) { 46.dp.toPx() }
+    val edgeHitRadiusPx = with(density) { 38.dp.toPx() }
+    val handleRadiusPx = with(density) { 10.dp.toPx() }
+    val activeHandleRadiusPx = with(density) { 13.dp.toPx() }
+    val loupeRadiusPx = with(density) { 54.dp.toPx() }
+    val loupeMarginPx = with(density) { 14.dp.toPx() }
 
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF0A0E18))
     ) {
-        val fullW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-        val fullH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val fullW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val fullH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val availW = (fullW - insetPx * 2f).coerceAtLeast(1f)
         val availH = (fullH - insetPx * 2f).coerceAtLeast(1f)
         val bmpW = bitmap.width.coerceAtLeast(1).toFloat()
@@ -1004,6 +1016,13 @@ private fun CornerAdjustmentCanvas(
         val offsetX = (fullW - drawW) / 2f
         val offsetY = (fullH - drawH) / 2f
 
+        val latestCorners by rememberUpdatedState(corners)
+        val latestOnCornersChange by rememberUpdatedState(onCornersChange)
+        val latestDrawW by rememberUpdatedState(drawW)
+        val latestDrawH by rememberUpdatedState(drawH)
+        val latestOffsetX by rememberUpdatedState(offsetX)
+        val latestOffsetY by rememberUpdatedState(offsetY)
+
         val imgBmp = remember(bitmap) { bitmap.takeIf { !it.isRecycled }?.asImageBitmap() }
         if (imgBmp != null) {
             Image(
@@ -1012,40 +1031,129 @@ private fun CornerAdjustmentCanvas(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(18.dp)
+                    .padding(22.dp)
             )
         }
 
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(corners, drawW, drawH, offsetX, offsetY) {
+                // IMPORTANT: Never key pointerInput on `corners` — doing so cancels detectDragGestures on every drag frame!
+                .pointerInput(Unit) {
+                    var grabDeltaX = 0f
+                    var grabDeltaY = 0f
+
                     detectDragGestures(
                         onDragStart = { start ->
+                            val pts = latestCorners
+                            if (pts.size != 4) {
+                                activeHandle = -1
+                                return@detectDragGestures
+                            }
+                            val dw = latestDrawW
+                            val dh = latestDrawH
+                            val ox = latestOffsetX
+                            val oy = latestOffsetY
+
+                            val screenCorners = pts.map { Offset(ox + it.x * dw, oy + it.y * dh) }
                             var bestIdx = -1
                             var bestDist = Float.MAX_VALUE
-                            corners.forEachIndexed { idx, pt ->
-                                val px = offsetX + pt.x * drawW
-                                val py = offsetY + pt.y * drawH
-                                val d = hypot(start.x - px, start.y - py)
-                                if (d < bestDist && d <= 128f) {
+
+                            // 1. Prioritize the 4 corner handles
+                            screenCorners.forEachIndexed { idx, pt ->
+                                val d = hypot(start.x - pt.x, start.y - pt.y)
+                                if (d < bestDist && d <= cornerHitRadiusPx) {
                                     bestDist = d
                                     bestIdx = idx
                                 }
                             }
+
+                            if (bestIdx in 0..3) {
+                                grabDeltaX = screenCorners[bestIdx].x - start.x
+                                grabDeltaY = screenCorners[bestIdx].y - start.y
+                                activeHandle = bestIdx
+                                return@detectDragGestures
+                            }
+
+                            // 2. Otherwise check the 4 edge midpoints (Top=4, Right=5, Bottom=6, Left=7)
+                            val edgeMidpoints = listOf(
+                                Offset((screenCorners[0].x + screenCorners[1].x) / 2f, (screenCorners[0].y + screenCorners[1].y) / 2f),
+                                Offset((screenCorners[1].x + screenCorners[2].x) / 2f, (screenCorners[1].y + screenCorners[2].y) / 2f),
+                                Offset((screenCorners[2].x + screenCorners[3].x) / 2f, (screenCorners[2].y + screenCorners[3].y) / 2f),
+                                Offset((screenCorners[3].x + screenCorners[0].x) / 2f, (screenCorners[3].y + screenCorners[0].y) / 2f)
+                            )
+                            edgeMidpoints.forEachIndexed { edgeIdx, mid ->
+                                val d = hypot(start.x - mid.x, start.y - mid.y)
+                                if (d < bestDist && d <= edgeHitRadiusPx) {
+                                    bestDist = d
+                                    bestIdx = 4 + edgeIdx
+                                }
+                            }
+
+                            grabDeltaX = 0f
+                            grabDeltaY = 0f
                             activeHandle = bestIdx
                         },
                         onDragEnd = { activeHandle = -1 },
                         onDragCancel = { activeHandle = -1 },
                         onDrag = { change, dragAmount ->
-                            if (activeHandle in 0..3) {
-                                change.consume()
-                                val updated = corners.toMutableList()
-                                val curr = updated[activeHandle]
-                                val nx = ((curr.x * drawW + dragAmount.x) / drawW).coerceIn(0f, 1f)
-                                val ny = ((curr.y * drawH + dragAmount.y) / drawH).coerceIn(0f, 1f)
-                                updated[activeHandle] = NormalizedPoint(nx, ny)
-                                onCornersChange(updated)
+                            val handle = activeHandle
+                            val pts = latestCorners
+                            if (handle !in 0..7 || pts.size != 4) return@detectDragGestures
+
+                            change.consume()
+                            val dw = latestDrawW.coerceAtLeast(1f)
+                            val dh = latestDrawH.coerceAtLeast(1f)
+                            val ox = latestOffsetX
+                            val oy = latestOffsetY
+                            val updated = pts.toMutableList()
+
+                            if (handle in 0..3) {
+                                // Track finger directly with initial grab offset so handle never lags or drifts
+                                val targetX = change.position.x + grabDeltaX
+                                val targetY = change.position.y + grabDeltaY
+                                val nx = ((targetX - ox) / dw).coerceIn(0f, 1f)
+                                val ny = ((targetY - oy) / dh).coerceIn(0f, 1f)
+                                updated[handle] = NormalizedPoint(nx, ny)
+
+                                if (DocumentScannerEngine.isValidConvexQuad(updated)) {
+                                    latestOnCornersChange(updated)
+                                } else {
+                                    // Try clamping single axis at a time so sliding along an edge still feels responsive
+                                    val tryX = pts.toMutableList().apply {
+                                        this[handle] = NormalizedPoint(nx, pts[handle].y)
+                                    }
+                                    val tryY = pts.toMutableList().apply {
+                                        this[handle] = NormalizedPoint(pts[handle].x, ny)
+                                    }
+                                    when {
+                                        DocumentScannerEngine.isValidConvexQuad(tryX) -> latestOnCornersChange(tryX)
+                                        DocumentScannerEngine.isValidConvexQuad(tryY) -> latestOnCornersChange(tryY)
+                                    }
+                                }
+                            } else {
+                                // Edge handle: shift both endpoints of the selected edge together
+                                val (i1, i2) = when (handle) {
+                                    4 -> 0 to 1 // Top edge
+                                    5 -> 1 to 2 // Right edge
+                                    6 -> 2 to 3 // Bottom edge
+                                    else -> 3 to 0 // Left edge
+                                }
+                                val dxNorm = dragAmount.x / dw
+                                val dyNorm = dragAmount.y / dh
+                                val p1 = pts[i1]
+                                val p2 = pts[i2]
+                                updated[i1] = NormalizedPoint(
+                                    (p1.x + dxNorm).coerceIn(0f, 1f),
+                                    (p1.y + dyNorm).coerceIn(0f, 1f)
+                                )
+                                updated[i2] = NormalizedPoint(
+                                    (p2.x + dxNorm).coerceIn(0f, 1f),
+                                    (p2.y + dyNorm).coerceIn(0f, 1f)
+                                )
+                                if (DocumentScannerEngine.isValidConvexQuad(updated)) {
+                                    latestOnCornersChange(updated)
+                                }
                             }
                         }
                     )
@@ -1082,13 +1190,25 @@ private fun CornerAdjustmentCanvas(
                     style = Stroke(width = 6f, cap = StrokeCap.Round)
                 )
 
-                // Subtle edge midpoints / perspective guide lines
+                // Subtle 2x2 perspective guide grid
                 val topMid = Offset((pts[0].x + pts[1].x) / 2f, (pts[0].y + pts[1].y) / 2f)
-                val botMid = Offset((pts[3].x + pts[2].x) / 2f, (pts[3].y + pts[2].y) / 2f)
-                val leftMid = Offset((pts[0].x + pts[3].x) / 2f, (pts[0].y + pts[3].y) / 2f)
                 val rightMid = Offset((pts[1].x + pts[2].x) / 2f, (pts[1].y + pts[2].y) / 2f)
+                val botMid = Offset((pts[2].x + pts[3].x) / 2f, (pts[2].y + pts[3].y) / 2f)
+                val leftMid = Offset((pts[3].x + pts[0].x) / 2f, (pts[3].y + pts[0].y) / 2f)
                 drawLine(Color.White.copy(alpha = 0.25f), topMid, botMid, strokeWidth = 2f)
                 drawLine(Color.White.copy(alpha = 0.25f), leftMid, rightMid, strokeWidth = 2f)
+
+                // Draggable edge midpoint handles (Top, Right, Bottom, Left)
+                val edgeMids = listOf(topMid, rightMid, botMid, leftMid)
+                edgeMids.forEachIndexed { idx, mid ->
+                    val isEdgeActive = activeHandle == 4 + idx
+                    val r = if (isEdgeActive) handleRadiusPx * 0.95f else handleRadiusPx * 0.68f
+                    if (isEdgeActive) {
+                        drawCircle(color = primaryColor.copy(alpha = 0.28f), radius = r * 2.2f, center = mid)
+                    }
+                    drawCircle(color = Color.White, radius = r + 3f, center = mid)
+                    drawCircle(color = primaryColor, radius = r, center = mid)
+                }
 
                 // Crisp corner handles with active halo
                 pts.forEachIndexed { idx, center ->
@@ -1096,14 +1216,101 @@ private fun CornerAdjustmentCanvas(
                     if (isActive) {
                         drawCircle(
                             color = primaryColor.copy(alpha = 0.28f),
-                            radius = 48f,
+                            radius = activeHandleRadiusPx * 2.2f,
                             center = center
                         )
                     }
-                    val radius = if (isActive) 24f else 18f
-                    drawCircle(color = Color.White, radius = radius + 5f, center = center)
+                    val radius = if (isActive) activeHandleRadiusPx else handleRadiusPx
+                    drawCircle(color = Color.White, radius = radius + 4.5f, center = center)
                     drawCircle(color = primaryColor, radius = radius, center = center)
-                    drawCircle(color = Color.White, radius = 5f, center = center)
+                    drawCircle(color = Color.White, radius = 4.5f, center = center)
+                }
+
+                // Precision Magnifier Loupe while dragging any corner handle (keeps exact corner visible away from finger)
+                if (activeHandle in 0..3 && imgBmp != null) {
+                    val activeNorm = corners[activeHandle]
+                    val activeScreen = pts[activeHandle]
+                    val placeOnRight = activeScreen.x < size.width / 2f
+                    val loupeCenterX = if (placeOnRight) {
+                        size.width - loupeMarginPx - loupeRadiusPx
+                    } else {
+                        loupeMarginPx + loupeRadiusPx
+                    }
+                    val loupeCenterY = loupeMarginPx + loupeRadiusPx
+                    val loupeCenter = Offset(loupeCenterX, loupeCenterY)
+
+                    val cropRadiusSrc = (min(bitmap.width, bitmap.height) * 0.11f).roundToInt().coerceAtLeast(36)
+                    val srcCx = (activeNorm.x * bitmap.width).roundToInt().coerceIn(0, bitmap.width - 1)
+                    val srcCy = (activeNorm.y * bitmap.height).roundToInt().coerceIn(0, bitmap.height - 1)
+                    val srcLeft = (srcCx - cropRadiusSrc).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
+                    val srcTop = (srcCy - cropRadiusSrc).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
+                    val srcRight = (srcCx + cropRadiusSrc).coerceIn(srcLeft + 1, bitmap.width)
+                    val srcBottom = (srcCy + cropRadiusSrc).coerceIn(srcTop + 1, bitmap.height)
+
+                    val loupeClip = Path().apply {
+                        addOval(
+                            Rect(
+                                loupeCenterX - loupeRadiusPx,
+                                loupeCenterY - loupeRadiusPx,
+                                loupeCenterX + loupeRadiusPx,
+                                loupeCenterY + loupeRadiusPx
+                            )
+                        )
+                    }
+
+                    // Dark backdrop behind loupe
+                    drawCircle(color = Color(0xFF0A0E18), radius = loupeRadiusPx + 4f, center = loupeCenter)
+                    clipPath(loupeClip) {
+                        val dstLeft = (loupeCenterX - loupeRadiusPx).roundToInt()
+                        val dstTop = (loupeCenterY - loupeRadiusPx).roundToInt()
+                        val dstSize = (loupeRadiusPx * 2f).roundToInt().coerceAtLeast(1)
+                        drawImage(
+                            image = imgBmp,
+                            srcOffset = IntOffset(srcLeft, srcTop),
+                            srcSize = IntSize((srcRight - srcLeft).coerceAtLeast(1), (srcBottom - srcTop).coerceAtLeast(1)),
+                            dstOffset = IntOffset(dstLeft, dstTop),
+                            dstSize = IntSize(dstSize, dstSize)
+                        )
+
+                        // Crosshair marking exact corner pixel inside loupe
+                        val relX = if (srcRight > srcLeft) {
+                            (srcCx - srcLeft).toFloat() / (srcRight - srcLeft).toFloat()
+                        } else 0.5f
+                        val relY = if (srcBottom > srcTop) {
+                            (srcCy - srcTop).toFloat() / (srcBottom - srcTop).toFloat()
+                        } else 0.5f
+                        val crossX = (loupeCenterX - loupeRadiusPx) + relX * (loupeRadiusPx * 2f)
+                        val crossY = (loupeCenterY - loupeRadiusPx) + relY * (loupeRadiusPx * 2f)
+                        drawLine(
+                            color = primaryColor,
+                            start = Offset(crossX - 18f, crossY),
+                            end = Offset(crossX + 18f, crossY),
+                            strokeWidth = 3f
+                        )
+                        drawLine(
+                            color = primaryColor,
+                            start = Offset(crossX, crossY - 18f),
+                            end = Offset(crossX, crossY + 18f),
+                            strokeWidth = 3f
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 5f,
+                            center = Offset(crossX, crossY)
+                        )
+                    }
+                    drawCircle(
+                        color = Color.White,
+                        radius = loupeRadiusPx,
+                        center = loupeCenter,
+                        style = Stroke(width = 4f)
+                    )
+                    drawCircle(
+                        color = primaryColor,
+                        radius = loupeRadiusPx + 3f,
+                        center = loupeCenter,
+                        style = Stroke(width = 2.5f)
+                    )
                 }
             }
         }
