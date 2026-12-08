@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -65,7 +62,6 @@ import com.example.data.ImageStorageRepository
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.isDarkGlassTheme
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlin.math.roundToInt
 
@@ -77,77 +73,34 @@ fun EmptyStudioCard(
     onBrowseFiles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isDarkGlassTheme()
     val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         LiquidGlassCard(
-            cornerRadius = 28.dp,
+            cornerRadius = 22.dp,
             tone = GlassTone.Neutral,
-            elevatedShadow = true,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // GPU-native Liquid Glass Studio Hero Banner (zero bitmap decode, instant load)
+                // Clean plain studio header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(172.dp)
-                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                        .background(
-                            brush = Brush.linearGradient(
-                                colors = if (isDark) {
-                                    listOf(Color(0xFF0E1B38), Color(0xFF151C2E), Color(0xFF231814))
-                                } else {
-                                    listOf(Color(0xFFDBEAFE), Color(0xFFEFF6FF), Color(0xFFFFEDD5))
-                                }
-                            )
-                        )
+                        .height(152.dp)
+                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(primaryColor.copy(alpha = 0.42f), Color.Transparent),
-                                center = Offset(w * 0.22f, h * 0.28f),
-                                radius = w * 0.48f
-                            ),
-                            radius = w * 0.48f,
-                            center = Offset(w * 0.22f, h * 0.28f)
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(secondaryColor.copy(alpha = 0.36f), Color.Transparent),
-                                center = Offset(w * 0.82f, h * 0.78f),
-                                radius = w * 0.44f
-                            ),
-                            radius = w * 0.44f,
-                            center = Offset(w * 0.82f, h * 0.78f)
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(tertiaryColor.copy(alpha = 0.24f), Color.Transparent),
-                                center = Offset(w * 0.75f, h * 0.18f),
-                                radius = w * 0.30f
-                            ),
-                            radius = w * 0.30f,
-                            center = Offset(w * 0.75f, h * 0.18f)
-                        )
-                    }
-
                     // Offline badge pill
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(14.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -158,7 +111,7 @@ fun EmptyStudioCard(
                                 imageVector = Icons.Outlined.Lock,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = primaryColor
                             )
                             Text(
                                 text = stringResource(R.string.offline_badge),
@@ -168,7 +121,7 @@ fun EmptyStudioCard(
                         }
                     }
 
-                    // Layered glass format conversion emblem
+                    // Minimal format conversion emblem
                     Row(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -178,14 +131,14 @@ fun EmptyStudioCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(primaryColor.copy(alpha = if (isDark) 0.28f else 0.18f))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                                 .border(
                                     width = 1.dp,
-                                    color = primaryColor.copy(alpha = 0.55f),
-                                    shape = RoundedCornerShape(16.dp)
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(14.dp)
                                 )
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = "JPG",
@@ -193,40 +146,30 @@ fun EmptyStudioCard(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = primaryColor
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
-                                .border(
-                                    width = 1.dp,
-                                    color = Color.White.copy(alpha = if (isDark) 0.24f else 0.75f),
-                                    shape = CircleShape
-                                ),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
-                                tint = secondaryColor,
-                                modifier = Modifier.size(20.dp)
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(secondaryColor.copy(alpha = if (isDark) 0.28f else 0.18f))
-                                .border(
-                                    width = 1.dp,
-                                    color = secondaryColor.copy(alpha = 0.55f),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -235,7 +178,7 @@ fun EmptyStudioCard(
                                 Icon(
                                     imageVector = Icons.Outlined.AutoFixHigh,
                                     contentDescription = null,
-                                    tint = secondaryColor,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -244,7 +187,7 @@ fun EmptyStudioCard(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = secondaryColor
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }

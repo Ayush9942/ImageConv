@@ -37,5 +37,5 @@
 -dontwarn com.kyant.backdrop.**
 -dontwarn com.kyant.shapes.**
 
-# Keep AndroidX / Compose runtime essentials
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+# Keep AndroidX / Compose runtime essentials and crash report stack trace info
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable

@@ -1,13 +1,11 @@
 package com.example.ui.glass
 
-import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,8 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,29 +62,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.highlight.HighlightStyle
-import com.kyant.backdrop.shadow.Shadow
 
 /**
- * Provides the active [Backdrop] layer captured from the ambient studio canvas
- * or an active screen content layer so all nested Liquid Glass components
- * render real background blur, refraction, and specular depth.
+ * Retained for API compatibility across tool screens; unused in the clean plain-surface theme.
  */
 val LocalLiquidBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
- * Semantic tint presets preserving ImageConv's signature cobalt-blue and warm-amber
- * palette while keeping high readability across both Dark and Light themes.
+ * Semantic surface tones with simple, restrained solid colors across Light and Dark themes.
  */
 enum class GlassTone {
     Neutral,
@@ -104,86 +90,34 @@ fun isDarkGlassTheme(): Boolean {
 }
 
 /**
- * Atmospheric studio light backdrop rendered behind the app.
- * Static radial cobalt-blue and warm-amber ambient radiance so Liquid Glass surfaces
- * blur and refract rich color depth with ZERO per-frame GPU invalidation overhead.
+ * Clean, completely plain solid background matching the active Light or Dark theme.
  */
 @Composable
 fun LiquidAmbientBackground(
     modifier: Modifier = Modifier
 ) {
-    val isDark = isDarkGlassTheme()
-    val baseBg = if (isDark) Color(0xFF070A11) else Color(0xFFEEF2FA)
-    val cobaltOrb = if (isDark) Color(0xFF2563EB).copy(alpha = 0.28f) else Color(0xFF60A5FA).copy(alpha = 0.28f)
-    val indigoOrb = if (isDark) Color(0xFF4F46E5).copy(alpha = 0.20f) else Color(0xFF818CF8).copy(alpha = 0.20f)
-    val amberOrb = if (isDark) Color(0xFFEA580C).copy(alpha = 0.22f) else Color(0xFFFB923C).copy(alpha = 0.22f)
-    val emeraldOrb = if (isDark) Color(0xFF0D9488).copy(alpha = 0.14f) else Color(0xFF34D399).copy(alpha = 0.16f)
-
-    Canvas(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBg)
-    ) {
-        val w = size.width
-        val h = size.height
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(cobaltOrb, Color.Transparent),
-                center = Offset(w * 0.14f, h * 0.10f),
-                radius = w * 0.85f
-            ),
-            radius = w * 0.85f,
-            center = Offset(w * 0.14f, h * 0.10f)
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(indigoOrb, Color.Transparent),
-                center = Offset(w * 0.90f, h * 0.42f),
-                radius = w * 0.78f
-            ),
-            radius = w * 0.78f,
-            center = Offset(w * 0.90f, h * 0.42f)
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(amberOrb, Color.Transparent),
-                center = Offset(w * 0.22f, h * 0.86f),
-                radius = w * 0.82f
-            ),
-            radius = w * 0.82f,
-            center = Offset(w * 0.22f, h * 0.86f)
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(emeraldOrb, Color.Transparent),
-                center = Offset(w * 0.85f, h * 0.08f),
-                radius = w * 0.52f
-            ),
-            radius = w * 0.52f,
-            center = Offset(w * 0.85f, h * 0.08f)
-        )
-    }
+            .background(MaterialTheme.colorScheme.background)
+    )
 }
 
 /**
- * Natural spring scale feedback for interactive Liquid Glass elements.
+ * Subtle tactile press scale feedback for interactive controls.
  */
 fun Modifier.glassPressScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.968f
+    pressedScale: Float = 0.975f
 ): Modifier = composed {
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "glassPressScale"
+        label = "surfacePressScale"
     )
     this.graphicsLayer {
         scaleX = scale
@@ -192,15 +126,8 @@ fun Modifier.glassPressScale(
 }
 
 /**
- * Applies Liquid Glass material styling.
- *
- * When [useRealBackdrop] is `true` (reserved for floating chrome such as navigation bars,
- * floating toolbars, top bars, and dialogs) and [backdrop] is provided on Android 12+,
- * renders genuine Kyant AndroidLiquidGlass [drawBackdrop] blur, vibrancy, and AGSL lens refraction.
- *
- * When [useRealBackdrop] is `false` (default for scrolling cards, tiles, buttons, and chips),
- * renders ultra-fast zero-FBO specular frosted glass so lists stay locked at 60–120 FPS
- * without GPU memory pressure or RenderThread crashes.
+ * Clean solid surface styling with crisp hairline borders and optional soft elevation
+ * for floating navigation chrome and dialogs.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -218,202 +145,67 @@ fun Modifier.liquidGlass(
 ): Modifier {
     val isDark = isDarkGlassTheme()
     val colorScheme = MaterialTheme.colorScheme
-    val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val applyLiveBlur = useRealBackdrop && backdrop != null && supportsBlur
+    val surfaceColor = resolveSurfaceColor(tone = tone, colorScheme = colorScheme)
+    val borderColor = resolveBorderColor(tone = tone, isDark = isDark, colorScheme = colorScheme)
 
-    val surfaceTint = resolveGlassTint(
-        tone = tone,
-        isDark = isDark,
-        supportsBlur = applyLiveBlur,
-        colorScheme = colorScheme
-    )
-    val rimTopColor = resolveGlassRimTop(tone = tone, isDark = isDark, colorScheme = colorScheme)
-    val rimBottomColor = resolveGlassRimBottom(tone = tone, isDark = isDark, colorScheme = colorScheme)
-    val topSheenColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.42f)
-
-    if (applyLiveBlur && backdrop != null) {
-        val clampedBlur = blurRadius.coerceAtMost(20.dp)
-        val highlightWidth = if (tone == GlassTone.Elevated) 1.2.dp else 0.9.dp
-        val highlightAlpha = if (isDark) {
-            if (tone == GlassTone.Elevated) 0.48f else 0.32f
-        } else {
-            if (tone == GlassTone.Elevated) 0.76f else 0.54f
-        }
-        val highlightStyle = if (supportsLens) {
-            HighlightStyle.Default(
-                color = rimTopColor,
-                angle = 45f,
-                falloff = 1.2f
-            )
-        } else {
-            HighlightStyle.Plain(color = rimTopColor)
-        }
-
-        return this
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    vibrancy()
-                    blur(clampedBlur.toPx())
-                    if (enableLens && supportsLens) {
-                        lens(
-                            refractionHeight = refractionHeight.toPx(),
-                            refractionAmount = refractionAmount.toPx(),
-                            depthEffect = tone == GlassTone.Elevated,
-                            chromaticAberration = chromaticAberration
-                        )
-                    }
-                },
-                highlight = {
-                    Highlight(
-                        width = highlightWidth,
-                        blurRadius = 1.dp,
-                        alpha = highlightAlpha,
-                        style = highlightStyle
-                    )
-                },
-                shadow = {
-                    if (elevatedShadow) {
-                        Shadow(
-                            radius = 16.dp,
-                            offset = DpOffset(0.dp, 6.dp),
-                            color = Color.Black,
-                            alpha = if (isDark) 0.34f else 0.13f
-                        )
-                    } else {
-                        Shadow(
-                            radius = 8.dp,
-                            offset = DpOffset(0.dp, 3.dp),
-                            color = Color.Black,
-                            alpha = if (isDark) 0.20f else 0.07f
-                        )
-                    }
-                },
-                onDrawSurface = {
-                    drawRect(color = surfaceTint)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(topSheenColor, Color.Transparent)
-                        )
-                    )
-                }
-            )
-            .border(
-                width = borderWidth,
-                brush = Brush.linearGradient(
-                    colors = listOf(rimTopColor, rimBottomColor)
-                ),
-                shape = shape
-            )
-    }
-
-    // Ultra-fast zero-FBO specular frosted glass surface (60–120 FPS on all devices & Android 8–16)
-    val topFrost = if (isDark) {
-        surfaceTint.copy(alpha = (surfaceTint.alpha + 0.05f).coerceAtMost(0.92f))
+    val shadowModifier = if (elevatedShadow) {
+        Modifier.shadow(
+            elevation = if (isDark) 6.dp else 4.dp,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f)
+        )
     } else {
-        surfaceTint.copy(alpha = (surfaceTint.alpha + 0.06f).coerceAtMost(0.95f))
+        Modifier
     }
+
     return this
+        .then(shadowModifier)
         .clip(shape)
-        .background(
-            brush = Brush.verticalGradient(
-                colors = listOf(topFrost, surfaceTint)
-            ),
-            shape = shape
-        )
-        .background(
-            brush = Brush.verticalGradient(
-                0f to topSheenColor,
-                0.35f to Color.Transparent
-            ),
-            shape = shape
-        )
+        .background(color = surfaceColor, shape = shape)
         .border(
             width = borderWidth,
-            brush = Brush.linearGradient(
-                colors = listOf(rimTopColor, rimBottomColor)
-            ),
+            color = borderColor,
             shape = shape
         )
 }
 
-private fun resolveGlassTint(
+private fun resolveSurfaceColor(
     tone: GlassTone,
-    isDark: Boolean,
-    supportsBlur: Boolean,
     colorScheme: androidx.compose.material3.ColorScheme
 ): Color {
-    val fallbackBoost = if (supportsBlur) 0f else 0.18f
     return when (tone) {
-        GlassTone.Neutral -> if (isDark) {
-            Color(0xFF141A26).copy(alpha = (0.58f + fallbackBoost).coerceAtMost(0.90f))
-        } else {
-            Color(0xFFFFFFFF).copy(alpha = (0.64f + fallbackBoost).coerceAtMost(0.92f))
-        }
-        GlassTone.Elevated -> if (isDark) {
-            Color(0xFF171F30).copy(alpha = (0.66f + fallbackBoost).coerceAtMost(0.92f))
-        } else {
-            Color(0xFFFFFFFF).copy(alpha = (0.74f + fallbackBoost).coerceAtMost(0.94f))
-        }
-        GlassTone.Cobalt -> if (isDark) {
-            colorScheme.primaryContainer.copy(alpha = (0.54f + fallbackBoost).coerceAtMost(0.88f))
-        } else {
-            colorScheme.primaryContainer.copy(alpha = (0.68f + fallbackBoost).coerceAtMost(0.90f))
-        }
-        GlassTone.Amber -> if (isDark) {
-            colorScheme.secondaryContainer.copy(alpha = (0.54f + fallbackBoost).coerceAtMost(0.88f))
-        } else {
-            colorScheme.secondaryContainer.copy(alpha = (0.68f + fallbackBoost).coerceAtMost(0.90f))
-        }
-        GlassTone.Emerald -> if (isDark) {
-            colorScheme.tertiaryContainer.copy(alpha = (0.52f + fallbackBoost).coerceAtMost(0.88f))
-        } else {
-            colorScheme.tertiaryContainer.copy(alpha = (0.66f + fallbackBoost).coerceAtMost(0.90f))
-        }
-        GlassTone.Error -> colorScheme.errorContainer.copy(alpha = (0.72f + fallbackBoost).coerceAtMost(0.94f))
+        GlassTone.Neutral -> colorScheme.surfaceContainerLowest
+        GlassTone.Elevated -> colorScheme.surfaceContainerLowest
+        GlassTone.Cobalt -> colorScheme.primaryContainer
+        GlassTone.Amber -> colorScheme.secondaryContainer
+        GlassTone.Emerald -> colorScheme.tertiaryContainer
+        GlassTone.Error -> colorScheme.errorContainer
     }
 }
 
-private fun resolveGlassRimTop(
+private fun resolveBorderColor(
     tone: GlassTone,
     isDark: Boolean,
     colorScheme: androidx.compose.material3.ColorScheme
 ): Color {
     return when (tone) {
-        GlassTone.Cobalt -> colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.45f)
-        GlassTone.Amber -> colorScheme.secondary.copy(alpha = if (isDark) 0.55f else 0.45f)
-        GlassTone.Emerald -> colorScheme.tertiary.copy(alpha = if (isDark) 0.55f else 0.45f)
-        GlassTone.Error -> colorScheme.error.copy(alpha = 0.55f)
-        GlassTone.Elevated -> if (isDark) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.92f)
-        GlassTone.Neutral -> if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.85f)
-    }
-}
-
-private fun resolveGlassRimBottom(
-    tone: GlassTone,
-    isDark: Boolean,
-    colorScheme: androidx.compose.material3.ColorScheme
-): Color {
-    return when (tone) {
-        GlassTone.Cobalt -> colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.18f)
-        GlassTone.Amber -> colorScheme.secondary.copy(alpha = if (isDark) 0.16f else 0.18f)
-        GlassTone.Emerald -> colorScheme.tertiary.copy(alpha = if (isDark) 0.16f else 0.18f)
-        GlassTone.Error -> colorScheme.error.copy(alpha = 0.20f)
-        GlassTone.Elevated -> if (isDark) Color.White.copy(alpha = 0.10f) else colorScheme.outline.copy(alpha = 0.18f)
-        GlassTone.Neutral -> if (isDark) Color.White.copy(alpha = 0.06f) else colorScheme.outline.copy(alpha = 0.14f)
+        GlassTone.Cobalt -> colorScheme.primary.copy(alpha = if (isDark) 0.34f else 0.24f)
+        GlassTone.Amber -> colorScheme.outlineVariant
+        GlassTone.Emerald -> colorScheme.tertiary.copy(alpha = if (isDark) 0.34f else 0.24f)
+        GlassTone.Error -> colorScheme.error.copy(alpha = 0.36f)
+        GlassTone.Elevated -> colorScheme.outlineVariant
+        GlassTone.Neutral -> colorScheme.outlineVariant
     }
 }
 
 /**
- * Primary Liquid Glass container card with optional interactive spring press animation.
- * Uses ultra-fast zero-FBO specular glass by default; pass [useRealBackdrop] = true only for overlays.
+ * Clean minimal container card with solid background and hairline border.
  */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = 18.dp,
     tone: GlassTone = GlassTone.Neutral,
     backdrop: Backdrop? = LocalLiquidBackdrop.current,
     useRealBackdrop: Boolean = false,
@@ -436,13 +228,7 @@ fun LiquidGlassCard(
             .liquidGlass(
                 shape = shape,
                 tone = tone,
-                backdrop = backdrop,
-                useRealBackdrop = useRealBackdrop,
-                blurRadius = blurRadius,
-                refractionHeight = 10.dp,
-                refractionAmount = 16.dp,
-                enableLens = enableLens,
-                elevatedShadow = elevatedShadow
+                elevatedShadow = false
             )
             .then(
                 if (onClick != null) {
@@ -464,8 +250,7 @@ fun LiquidGlassCard(
 }
 
 /**
- * Floating refractive capsule container for toolbars, docks, badges, and mode switchers.
- * Uses genuine Kyant Backdrop live blur & refraction over the active canvas.
+ * Clean floating pill bar for toolbars, docks, badges, and mode switchers.
  */
 @Composable
 fun LiquidGlassFloatingBar(
@@ -483,15 +268,8 @@ fun LiquidGlassFloatingBar(
             .liquidGlass(
                 shape = shape,
                 tone = tone,
-                backdrop = backdrop,
-                useRealBackdrop = backdrop != null,
-                blurRadius = blurRadius,
-                refractionHeight = 12.dp,
-                refractionAmount = 22.dp,
-                enableLens = true,
-                chromaticAberration = chromaticAberration,
                 elevatedShadow = true,
-                borderWidth = 1.15.dp
+                borderWidth = 1.dp
             )
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -501,8 +279,7 @@ fun LiquidGlassFloatingBar(
 }
 
 /**
- * Floating Liquid Glass Top App Bar that hovers cleanly over scrolling content,
- * blurring and refracting scrolling cards/photos directly beneath it.
+ * Clean minimal Top App Bar with plain solid surface and crisp bottom hairline.
  */
 @Composable
 fun LiquidGlassTopBar(
@@ -516,27 +293,21 @@ fun LiquidGlassTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 58.dp)
+                .heightIn(min = 56.dp)
                 .liquidGlass(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(18.dp),
                     tone = GlassTone.Elevated,
-                    backdrop = backdrop,
-                    useRealBackdrop = backdrop != null,
-                    blurRadius = 18.dp,
-                    refractionHeight = 10.dp,
-                    refractionAmount = 18.dp,
-                    enableLens = true,
-                    chromaticAberration = false,
-                    elevatedShadow = true,
-                    borderWidth = 1.1.dp
+                    elevatedShadow = false,
+                    borderWidth = 1.dp
                 )
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -582,7 +353,7 @@ fun LiquidGlassTopBar(
 }
 
 /**
- * Circular refractive Liquid Glass icon button (48.dp minimum accessible touch target).
+ * Clean circular icon button (48.dp minimum accessible touch target).
  */
 @Composable
 fun LiquidGlassIconButton(
@@ -594,21 +365,22 @@ fun LiquidGlassIconButton(
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val bgColor = when (tone) {
+        GlassTone.Neutral -> MaterialTheme.colorScheme.surfaceContainerLow
+        GlassTone.Elevated -> MaterialTheme.colorScheme.surfaceContainerLowest
+        GlassTone.Cobalt -> MaterialTheme.colorScheme.primaryContainer
+        GlassTone.Amber -> MaterialTheme.colorScheme.secondaryContainer
+        GlassTone.Emerald -> MaterialTheme.colorScheme.tertiaryContainer
+        GlassTone.Error -> MaterialTheme.colorScheme.errorContainer
+    }
     Box(
         modifier = modifier
             .size(48.dp)
-            .glassPressScale(interactionSource, pressedScale = 0.90f)
+            .glassPressScale(interactionSource, pressedScale = 0.92f)
             .padding(4.dp)
-            .liquidGlass(
-                shape = CircleShape,
-                tone = tone,
-                backdrop = backdrop,
-                blurRadius = 14.dp,
-                refractionHeight = 8.dp,
-                refractionAmount = 14.dp,
-                enableLens = true
-            )
             .clip(CircleShape)
+            .background(bgColor, CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true),
@@ -631,7 +403,7 @@ fun LiquidGlassIconButton(
 }
 
 /**
- * Primary or Tonal Liquid Glass action button with spring press scale and specular glow.
+ * Simple solid action button with clean contrast and tactile ripple feedback.
  */
 @Composable
 fun LiquidGlassButton(
@@ -639,38 +411,48 @@ fun LiquidGlassButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tone: GlassTone = GlassTone.Cobalt,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 14.dp,
     backdrop: Backdrop? = LocalLiquidBackdrop.current,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val interactionSource = remember { MutableInteractionSource() }
+    val containerColor = when (tone) {
+        GlassTone.Cobalt -> MaterialTheme.colorScheme.primary
+        GlassTone.Amber -> MaterialTheme.colorScheme.secondaryContainer
+        GlassTone.Emerald -> MaterialTheme.colorScheme.tertiaryContainer
+        GlassTone.Error -> MaterialTheme.colorScheme.errorContainer
+        GlassTone.Elevated -> MaterialTheme.colorScheme.surfaceContainerLowest
+        GlassTone.Neutral -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
     val contentColor = when (tone) {
-        GlassTone.Cobalt -> MaterialTheme.colorScheme.onPrimaryContainer
+        GlassTone.Cobalt -> MaterialTheme.colorScheme.onPrimary
         GlassTone.Amber -> MaterialTheme.colorScheme.onSecondaryContainer
         GlassTone.Emerald -> MaterialTheme.colorScheme.onTertiaryContainer
         GlassTone.Error -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val borderColor = when (tone) {
+        GlassTone.Cobalt -> Color.Transparent
+        GlassTone.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
 
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .glassPressScale(interactionSource, pressedScale = 0.965f)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .liquidGlass(
-                shape = shape,
-                tone = tone,
-                backdrop = backdrop,
-                blurRadius = 18.dp,
-                refractionHeight = 10.dp,
-                refractionAmount = 20.dp,
-                enableLens = true,
-                elevatedShadow = tone == GlassTone.Cobalt || tone == GlassTone.Elevated,
-                borderWidth = 1.15.dp
-            )
+            .glassPressScale(interactionSource, pressedScale = 0.97f)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.48f }
             .clip(shape)
+            .background(containerColor, shape)
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(1.dp, borderColor, shape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -689,7 +471,7 @@ fun LiquidGlassButton(
 }
 
 /**
- * Selectable Liquid Glass chip / mode tab pill with smooth animated cobalt/amber glow.
+ * Clean selectable filter / mode chip with crisp solid state transitions.
  */
 @Composable
 fun LiquidGlassChip(
@@ -701,37 +483,58 @@ fun LiquidGlassChip(
     selectedTone: GlassTone = GlassTone.Cobalt,
     backdrop: Backdrop? = LocalLiquidBackdrop.current
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(12.dp)
     val interactionSource = remember { MutableInteractionSource() }
+    val activeBgColor by animateColorAsState(
+        targetValue = if (selected) {
+            when (selectedTone) {
+                GlassTone.Amber -> MaterialTheme.colorScheme.secondaryContainer
+                GlassTone.Emerald -> MaterialTheme.colorScheme.tertiaryContainer
+                GlassTone.Error -> MaterialTheme.colorScheme.errorContainer
+                else -> MaterialTheme.colorScheme.primaryContainer
+            }
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        animationSpec = spring(),
+        label = "chipBgColor"
+    )
+    val activeBorderColor by animateColorAsState(
+        targetValue = if (selected) {
+            when (selectedTone) {
+                GlassTone.Amber -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                GlassTone.Emerald -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                GlassTone.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            }
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = spring(),
+        label = "chipBorderColor"
+    )
     val activeContentColor by animateColorAsState(
         targetValue = if (selected) {
             when (selectedTone) {
                 GlassTone.Amber -> MaterialTheme.colorScheme.onSecondaryContainer
                 GlassTone.Emerald -> MaterialTheme.colorScheme.onTertiaryContainer
+                GlassTone.Error -> MaterialTheme.colorScheme.onErrorContainer
                 else -> MaterialTheme.colorScheme.onPrimaryContainer
             }
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = spring(),
-        label = "glassChipContentColor"
+        label = "chipContentColor"
     )
 
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .glassPressScale(interactionSource, pressedScale = 0.95f)
-            .liquidGlass(
-                shape = shape,
-                tone = if (selected) selectedTone else GlassTone.Neutral,
-                backdrop = backdrop,
-                blurRadius = 16.dp,
-                refractionHeight = 8.dp,
-                refractionAmount = 16.dp,
-                enableLens = selected,
-                borderWidth = if (selected) 1.35.dp else 0.9.dp
-            )
+            .glassPressScale(interactionSource, pressedScale = 0.96f)
             .clip(shape)
+            .background(activeBgColor, shape)
+            .border(1.dp, activeBorderColor, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -774,9 +577,8 @@ data class LiquidNavItem(
 )
 
 /**
- * Floating Liquid Glass Bottom Navigation Capsule (for phones & compact screens).
- * Uses Kyant Backdrop live blur + chromatic lens refraction over scrolling content
- * with a spring-animated sliding glass pill indicator and proper navigation bar insets.
+ * Clean floating bottom navigation bar with solid surface, subtle border,
+ * and smooth sliding active pill indicator.
  */
 @Composable
 fun LiquidGlassFloatingNavBar(
@@ -785,7 +587,6 @@ fun LiquidGlassFloatingNavBar(
     modifier: Modifier = Modifier,
     pageProgress: Float? = null
 ) {
-    val isDark = isDarkGlassTheme()
     val selectedIndex = items.indexOfFirst { it.selected }.coerceAtLeast(0)
 
     Box(
@@ -799,19 +600,12 @@ fun LiquidGlassFloatingNavBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(60.dp)
                 .liquidGlass(
                     shape = CircleShape,
                     tone = GlassTone.Elevated,
-                    backdrop = backdrop,
-                    useRealBackdrop = backdrop != null,
-                    blurRadius = 14.dp,
-                    refractionHeight = 10.dp,
-                    refractionAmount = 18.dp,
-                    enableLens = true,
-                    chromaticAberration = false,
                     elevatedShadow = true,
-                    borderWidth = 1.25.dp
+                    borderWidth = 1.dp
                 )
                 .padding(5.dp)
         ) {
@@ -820,7 +614,7 @@ fun LiquidGlassFloatingNavBar(
             val animatedOffset by animateDpAsState(
                 targetValue = tabWidth * selectedIndex,
                 animationSpec = spring(
-                    dampingRatio = 0.86f,
+                    dampingRatio = 0.88f,
                     stiffness = Spring.StiffnessHigh
                 ),
                 label = "navPillOffset"
@@ -831,38 +625,14 @@ fun LiquidGlassFloatingNavBar(
                 animatedOffset
             }
 
-            // Sliding specular glass pill indicator
+            // Simple solid pill indicator
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(tabWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = if (isDark) {
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
-                                )
-                            } else {
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.80f)
-                                )
-                            }
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                Color.White.copy(alpha = if (isDark) 0.16f else 0.70f)
-                            )
-                        ),
-                        shape = CircleShape
-                    )
+                    .background(MaterialTheme.colorScheme.primaryContainer)
             )
 
             Row(
@@ -873,7 +643,7 @@ fun LiquidGlassFloatingNavBar(
                     val interactionSource = remember { MutableInteractionSource() }
                     val itemColor by animateColorAsState(
                         targetValue = if (item.selected) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -885,7 +655,7 @@ fun LiquidGlassFloatingNavBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .glassPressScale(interactionSource, pressedScale = 0.94f)
+                            .glassPressScale(interactionSource, pressedScale = 0.95f)
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = interactionSource,
@@ -901,7 +671,7 @@ fun LiquidGlassFloatingNavBar(
                         BadgedBox(
                             badge = {
                                 if (item.showBadge) {
-                                    Badge(containerColor = MaterialTheme.colorScheme.secondary)
+                                    Badge(containerColor = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         ) {
@@ -912,7 +682,7 @@ fun LiquidGlassFloatingNavBar(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelMedium.copy(
@@ -930,7 +700,7 @@ fun LiquidGlassFloatingNavBar(
 }
 
 /**
- * Floating Liquid Glass Navigation Rail for tablets & wide landscape screens.
+ * Clean minimal Navigation Rail for wide screens (retained for compatibility).
  */
 @Composable
 fun LiquidGlassNavigationRail(
@@ -938,24 +708,16 @@ fun LiquidGlassNavigationRail(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier
 ) {
-    val isDark = isDarkGlassTheme()
     Column(
         modifier = modifier
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
             .width(88.dp)
             .fillMaxHeight()
             .liquidGlass(
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(24.dp),
                 tone = GlassTone.Elevated,
-                backdrop = backdrop,
-                useRealBackdrop = backdrop != null,
-                blurRadius = 14.dp,
-                refractionHeight = 10.dp,
-                refractionAmount = 18.dp,
-                enableLens = true,
-                chromaticAberration = false,
                 elevatedShadow = true,
-                borderWidth = 1.2.dp
+                borderWidth = 1.dp
             )
             .padding(vertical = 16.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -965,7 +727,7 @@ fun LiquidGlassNavigationRail(
             val interactionSource = remember { MutableInteractionSource() }
             val itemColor by animateColorAsState(
                 targetValue = if (item.selected) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -977,23 +739,11 @@ fun LiquidGlassNavigationRail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 6.dp)
-                    .glassPressScale(interactionSource, pressedScale = 0.94f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .glassPressScale(interactionSource, pressedScale = 0.95f)
+                    .clip(RoundedCornerShape(16.dp))
                     .then(
                         if (item.selected) {
-                            Modifier
-                                .background(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(
-                                        alpha = if (isDark) 0.55f else 0.78f
-                                    )
-                                )
-                                .border(
-                                    BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    ),
-                                    RoundedCornerShape(20.dp)
-                                )
+                            Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                         } else {
                             Modifier
                         }
@@ -1012,7 +762,7 @@ fun LiquidGlassNavigationRail(
                 BadgedBox(
                     badge = {
                         if (item.showBadge) {
-                            Badge(containerColor = MaterialTheme.colorScheme.secondary)
+                            Badge(containerColor = MaterialTheme.colorScheme.primary)
                         }
                     }
                 ) {
@@ -1037,7 +787,7 @@ fun LiquidGlassNavigationRail(
 }
 
 /**
- * Reusable Liquid Glass Dialog with backdrop blur, specular rim, and crisp readability.
+ * Clean minimal Dialog with solid surface and crisp hairline border.
  */
 @Composable
 fun LiquidGlassDialog(
@@ -1050,19 +800,18 @@ fun LiquidGlassDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        LiquidGlassCard(
+        Column(
             modifier = modifier
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 420.dp)
-                .fillMaxWidth(),
-            cornerRadius = 28.dp,
-            tone = GlassTone.Elevated,
-            backdrop = backdrop,
-            useRealBackdrop = backdrop != null,
-            blurRadius = 18.dp,
-            enableLens = true,
-            elevatedShadow = true,
-            contentPadding = PaddingValues(20.dp),
+                .fillMaxWidth()
+                .liquidGlass(
+                    shape = RoundedCornerShape(24.dp),
+                    tone = GlassTone.Elevated,
+                    elevatedShadow = true,
+                    borderWidth = 1.dp
+                )
+                .padding(20.dp),
             content = content
         )
     }

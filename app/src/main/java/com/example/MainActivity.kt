@@ -108,8 +108,6 @@ import com.example.ui.tools.SplitPdfScreen
 import com.example.ui.tools.SvgViewerScreen
 import com.example.update.UpdateCheckState
 import com.example.viewmodel.PixelConvertViewModel
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -201,9 +199,6 @@ private fun ImageConvApp(
         }
     }
 
-    // Single static root backdrop captured ONCE and cached in GPU memory (0ms cost on tab swipe or tool open)
-    val ambientBackdrop = rememberLayerBackdrop()
-
     val imagesLabel = stringResource(R.string.nav_images)
     val pdfLabel = stringResource(R.string.nav_pdf)
     val utilitiesLabel = stringResource(R.string.nav_utilities)
@@ -241,14 +236,10 @@ private fun ImageConvApp(
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Painted ONCE at root — never re-allocated or re-recorded during navigation or swiping
-        LiquidAmbientBackground(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(ambientBackdrop)
-        )
+        // Plain solid background across the entire app
+        LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
 
-        CompositionLocalProvider(LocalLiquidBackdrop provides ambientBackdrop) {
+        CompositionLocalProvider(LocalLiquidBackdrop provides null) {
             Box(modifier = Modifier.fillMaxSize()) {
                 ImageConvNavHost(
                     navController = navController,
@@ -271,7 +262,7 @@ private fun ImageConvApp(
                 ) {
                     LiquidGlassFloatingNavBar(
                         items = barItems,
-                        backdrop = ambientBackdrop,
+                        backdrop = null,
                         pageProgress = pageProgress
                     )
                 }

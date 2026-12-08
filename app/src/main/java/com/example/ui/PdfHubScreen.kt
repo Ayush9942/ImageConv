@@ -288,7 +288,7 @@ fun PdfHubScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 },
                                 trailingIcon = {
@@ -302,12 +302,12 @@ fun PdfHubScreen(
                                     }
                                 },
                                 singleLine = true,
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     unfocusedContainerColor = Color.Transparent,
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedBorderColor = Color.Transparent,
-                                    focusedBorderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -327,8 +327,8 @@ fun PdfHubScreen(
                                     title = "Image to PDF",
                                     caption = "Crop, reorder & export",
                                     icon = Icons.Outlined.PictureAsPdf,
-                                    tone = GlassTone.Amber,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    tone = GlassTone.Cobalt,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     onClick = { onOpenTool(ROUTE_TOOL_IMG_TO_PDF) },
                                     modifier = Modifier
                                         .weight(1f)
@@ -338,8 +338,8 @@ fun PdfHubScreen(
                                     title = "PDF Editor",
                                     caption = "Text, sign & watermark",
                                     icon = Icons.Outlined.Draw,
-                                    tone = GlassTone.Cobalt,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tone = GlassTone.Neutral,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
                                     onClick = { onOpenTool(ROUTE_TOOL_PDF_EDITOR) },
                                     modifier = Modifier
                                         .weight(1f)
@@ -409,7 +409,7 @@ fun PdfHubScreen(
             navigationIcon = {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.20f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .padding(start = 6.dp)
                         .size(38.dp)
@@ -418,7 +418,7 @@ fun PdfHubScreen(
                         Icon(
                             imageVector = Icons.Outlined.PictureAsPdf,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -461,11 +461,18 @@ private fun PdfHeroCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isNeutral = tone == GlassTone.Neutral
+    val iconContainerColor = if (isNeutral) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        contentColor.copy(alpha = 0.12f)
+    }
+    val iconTint = if (isNeutral) MaterialTheme.colorScheme.primary else contentColor
+
     LiquidGlassCard(
-        modifier = modifier.heightIn(min = 116.dp),
-        cornerRadius = 24.dp,
+        modifier = modifier.heightIn(min = 114.dp),
+        cornerRadius = 18.dp,
         tone = tone,
-        elevatedShadow = true,
         contentPadding = PaddingValues(15.dp),
         onClick = onClick
     ) {
@@ -475,13 +482,13 @@ private fun PdfHeroCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(13.dp),
-                color = contentColor.copy(alpha = 0.16f)
+                shape = RoundedCornerShape(11.dp),
+                color = iconContainerColor
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = iconTint,
                     modifier = Modifier
                         .padding(8.dp)
                         .size(20.dp)
@@ -490,7 +497,7 @@ private fun PdfHeroCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
-                tint = contentColor.copy(alpha = 0.8f),
+                tint = contentColor.copy(alpha = 0.65f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -505,7 +512,7 @@ private fun PdfHeroCard(
         Text(
             text = caption,
             style = MaterialTheme.typography.bodySmall,
-            color = contentColor.copy(alpha = 0.82f),
+            color = if (isNeutral) MaterialTheme.colorScheme.onSurfaceVariant else contentColor.copy(alpha = 0.80f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -517,19 +524,6 @@ private fun PdfToolGroupHeader(
     group: PdfToolGroup,
     count: Int
 ) {
-    val accentBg = when (group) {
-        PdfToolGroup.CREATE_CONVERT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
-        PdfToolGroup.ORGANIZE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        PdfToolGroup.EDIT_OPTIMIZE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-        PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-    }
-    val accentTint = when (group) {
-        PdfToolGroup.CREATE_CONVERT -> MaterialTheme.colorScheme.secondary
-        PdfToolGroup.ORGANIZE -> MaterialTheme.colorScheme.primary
-        PdfToolGroup.EDIT_OPTIMIZE -> MaterialTheme.colorScheme.tertiary
-        PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -543,13 +537,13 @@ private fun PdfToolGroupHeader(
             color = MaterialTheme.colorScheme.onSurface
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = accentBg
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Text(
                 text = "$count ${if (count == 1) "tool" else "tools"}",
                 style = MaterialTheme.typography.labelSmall,
-                color = accentTint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
@@ -563,18 +557,8 @@ private fun PdfToolGroupRow(
     columns: Int,
     onOpenTool: (String) -> Unit
 ) {
-    val accentBg = when (group) {
-        PdfToolGroup.CREATE_CONVERT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
-        PdfToolGroup.ORGANIZE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        PdfToolGroup.EDIT_OPTIMIZE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-        PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-    }
-    val accentTint = when (group) {
-        PdfToolGroup.CREATE_CONVERT -> MaterialTheme.colorScheme.secondary
-        PdfToolGroup.ORGANIZE -> MaterialTheme.colorScheme.primary
-        PdfToolGroup.EDIT_OPTIMIZE -> MaterialTheme.colorScheme.tertiary
-        PdfToolGroup.SECURITY_INFO -> MaterialTheme.colorScheme.secondary
-    }
+    val accentBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val accentTint = MaterialTheme.colorScheme.primary
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -586,7 +570,7 @@ private fun PdfToolGroupRow(
                     .weight(1f)
                     .heightIn(min = 108.dp)
                     .testTag("pdf_tool_card_${tool.route}"),
-                cornerRadius = 22.dp,
+                cornerRadius = 18.dp,
                 tone = GlassTone.Neutral,
                 contentPadding = PaddingValues(14.dp),
                 onClick = { onOpenTool(tool.route) }

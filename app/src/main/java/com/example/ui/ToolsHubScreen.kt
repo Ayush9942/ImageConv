@@ -692,8 +692,8 @@ private fun FeaturedActionBanner(
             title = "Document Scanner",
             caption = "Auto-crop & enhance PDF",
             icon = Icons.Outlined.DocumentScanner,
-            tone = GlassTone.Amber,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            tone = GlassTone.Neutral,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             onClick = onOpenScanner,
             modifier = Modifier
                 .weight(1f)
@@ -712,13 +712,18 @@ private fun HeroQuickCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isNeutral = tone == GlassTone.Neutral
+    val iconContainerColor = if (isNeutral) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        contentColor.copy(alpha = 0.12f)
+    }
+    val iconTint = if (isNeutral) MaterialTheme.colorScheme.primary else contentColor
+
     LiquidGlassCard(
-        modifier = modifier.heightIn(min = 118.dp),
-        cornerRadius = 24.dp,
+        modifier = modifier.heightIn(min = 114.dp),
+        cornerRadius = 18.dp,
         tone = tone,
-        blurRadius = 20.dp,
-        enableLens = true,
-        elevatedShadow = true,
         contentPadding = PaddingValues(15.dp),
         onClick = onClick
     ) {
@@ -728,13 +733,13 @@ private fun HeroQuickCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(13.dp),
-                color = contentColor.copy(alpha = 0.16f)
+                shape = RoundedCornerShape(11.dp),
+                color = iconContainerColor
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = iconTint,
                     modifier = Modifier
                         .padding(8.dp)
                         .size(20.dp)
@@ -743,7 +748,7 @@ private fun HeroQuickCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
-                tint = contentColor.copy(alpha = 0.8f),
+                tint = contentColor.copy(alpha = 0.65f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -758,7 +763,7 @@ private fun HeroQuickCard(
         Text(
             text = caption,
             style = MaterialTheme.typography.bodySmall,
-            color = contentColor.copy(alpha = 0.82f),
+            color = if (isNeutral) MaterialTheme.colorScheme.onSurfaceVariant else contentColor.copy(alpha = 0.80f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -770,19 +775,6 @@ private fun ToolCategoryHeader(
     category: ToolCategory,
     count: Int
 ) {
-    val accentBg = when (category) {
-        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.20f)
-        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-    }
-    val accentTint = when (category) {
-        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary
-        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary
-        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary
-        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -796,13 +788,13 @@ private fun ToolCategoryHeader(
             color = MaterialTheme.colorScheme.onSurface
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = accentBg
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Text(
                 text = "$count ${if (count == 1) "tool" else "tools"}",
                 style = MaterialTheme.typography.labelSmall,
-                color = accentTint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
@@ -816,18 +808,8 @@ private fun ToolCategoryRow(
     columns: Int,
     onOpenTool: (String) -> Unit
 ) {
-    val accentBg = when (category) {
-        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.20f)
-        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-    }
-    val accentTint = when (category) {
-        ToolCategory.IMAGE -> MaterialTheme.colorScheme.primary
-        ToolCategory.SCANNER -> MaterialTheme.colorScheme.secondary
-        ToolCategory.PDF -> MaterialTheme.colorScheme.secondary
-        ToolCategory.MORE -> MaterialTheme.colorScheme.tertiary
-    }
+    val accentBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val accentTint = MaterialTheme.colorScheme.primary
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -860,10 +842,8 @@ private fun ToolTileCard(
         modifier = modifier
             .heightIn(min = 108.dp)
             .testTag("tool_card_${tool.route}"),
-        cornerRadius = 22.dp,
+        cornerRadius = 18.dp,
         tone = GlassTone.Neutral,
-        blurRadius = 16.dp,
-        enableLens = false,
         contentPadding = PaddingValues(14.dp),
         onClick = onClick
     ) {
