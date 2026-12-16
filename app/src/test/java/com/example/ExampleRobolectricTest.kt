@@ -270,6 +270,16 @@ class ExampleRobolectricTest {
         assertEquals("#FF0080", info.hex)
         assertEquals("rgb(255, 0, 128)", info.rgbLabel)
 
+        val txtFile = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "sample_b64.txt")
+        txtFile.writeText("\uFEFF  $dataUri  ", Charsets.UTF_8)
+        val appCtx = ApplicationProvider.getApplicationContext<Context>()
+        val uploaded = MoreUtilitiesEngine.readTextFileFromUri(appCtx, Uri.fromFile(txtFile))
+        assertEquals("sample_b64.txt", uploaded.fileName)
+        assertEquals(dataUri, uploaded.content)
+        val encodedTxt = MoreUtilitiesEngine.encodeTextFileUriToBase64(appCtx, Uri.fromFile(txtFile), includeDataUriPrefix = false)
+        assertTrue(encodedTxt.content.isNotBlank())
+        txtFile.delete()
+
         bmp.recycle()
         decoded.recycle()
     }

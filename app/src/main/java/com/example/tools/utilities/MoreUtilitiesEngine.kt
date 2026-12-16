@@ -47,6 +47,12 @@ data class SvgMetadata(
     val aspectRatio: Float
 )
 
+data class UploadedTextFile(
+    val fileName: String,
+    val content: String,
+    val byteSize: Long
+)
+
 /**
  * Offline engine backing the 6 More Utilities in ImageConv v2.0:
  * - On-device ML Kit OCR (Images & PDFs)
@@ -153,6 +159,91 @@ object MoreUtilitiesEngine {
         val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val output = if (includeDataUriPrefix) "data:$mime;base64,$encoded" else encoded
         output to bytes.size.toLong()
+    }
+
+    @Throws(IOException::class)
+    fun encodeTextFileUriToBase64(
+        context: Context,
+        uri: Uri,
+        includeDataUriPrefix: Boolean,
+        maxBytes: Long = 20L * 1024L * 1024L
+    ): UploadedTextFile = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "encodeTextFileBase64",
+        details = "dataUriPrefix=$includeDataUriPrefix",
+        onSuccessDetails = { res -> "raw=${res.byteSize}B, encodedChars=${res.content.length}" }
+    ) {
+        val fileName = ToolkitExportHelper.queryDisplayName(context, uri, "document.txt")
+        val declaredSize = ToolkitExportHelper.querySizeBytes(context, uri)
+        if (declaredSize > maxBytes) {
+            throw IOException("Text file is too large (max ${maxBytes / (1024 * 1024)} MB).")
+        }
+        val bytes = readBoundedBytes(context, uri, maxBytes, "Could not read selected text file.")
+        if (bytes.isEmpty()) throw IllegalArgumentException("The selected text file is empty.")
+        val mime = context.contentResolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "text/plain"
+        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val output = if (includeDataUriPrefix) "data:$mime;base64,$encoded" else encoded
+        UploadedTextFile(
+            fileName = fileName,
+            content = output,
+            byteSize = bytes.size.toLong()
+        )
+    }
+
+    @Throws(IOException::class)
+    fun readTextFileFromUri(
+        context: Context,
+        uri: Uri,
+        maxBytes: Long = 20L * 1024L * 1024L
+    ): UploadedTextFile = AppLogger.traceOperation(
+        tag = "Utilities",
+        operation = "readBase64TextFile",
+        details = "uri=$uri",
+        onSuccessDetails = { res -> "size=${res.byteSize}B, chars=${res.content.length}" }
+    ) {
+        val fileName = ToolkitExportHelper.queryDisplayName(context, uri, "base64.txt")
+        val declaredSize = ToolkitExportHelper.querySizeBytes(context, uri)
+        if (declaredSize > maxBytes) {
+            throw IOException("Text file is too large (max ${maxBytes / (1024 * 1024)} MB).")
+        }
+        val bytes = readBoundedBytes(context, uri, maxBytes, "Could not read selected text file.")
+        val text = bytes.toString(Charsets.UTF_8)
+            .removePrefix("\uFEFF")
+            .trim()
+        if (text.isEmpty()) {
+            throw IllegalArgumentException("The selected text file is empty.")
+        }
+        UploadedTextFile(
+            fileName = fileName,
+            content = text,
+            byteSize = bytes.size.toLong()
+        )
+    }
+
+    @Throws(IOException::class)
+    private fun readBoundedBytes(
+        context: Context,
+        uri: Uri,
+        maxBytes: Long,
+        errorMessage: String
+    ): ByteArray {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw IOException(errorMessage)
+        return stream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IOException("Text file is too large (max ${maxBytes / (1024 * 1024)} MB).")
+                }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        }
     }
 
     @Throws(IllegalArgumentException::class)

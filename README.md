@@ -72,7 +72,7 @@ ImageConv uses a swipeable three-hub layout powered by a floating Liquid Glass n
 
 ### More Utilities (6)
 - **OCR Text Extractor**: Extract selectable, editable text from images and multi-page PDFs completely offline via on-device ML Kit Text Recognition, with Copy All and `.txt` export.
-- **Base64 Image Converter**: Encode images to Base64 (with optional Data URI prefix) or decode Base64 strings back into `PNG`, `JPG`, or `WEBP` images.
+- **Base64 Image Converter**: Encode images or uploaded `.txt` files to Base64 (with optional Data URI prefix) and decode pasted Base64 strings or uploaded `.txt` files back into `PNG`, `JPG`, or `WEBP` images.
 - **Color Picker**: Tap or drag across any image to sample exact `HEX`, `RGB`, and `HSL` values with one-tap copy plus an auto-extracted 6-color dominant palette.
 - **Image Comparison**: Interactive draggable before/after split curtain with side-by-side resolution and file-size delta metrics.
 - **Image Contact Sheet**: Arrange up to 30 photos into a customizable grid sheet with column count, spacing, light/dark canvas, and optional filename captions.

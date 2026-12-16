@@ -33,17 +33,20 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -368,12 +371,16 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
     var encodeMode by remember { mutableStateOf(true) }
     var includeDataUri by remember { mutableStateOf(true) }
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var encodedSourceLabel by remember { mutableStateOf<String?>(null) }
     var showQuickEditor by remember { mutableStateOf(false) }
     var encodedText by remember { mutableStateOf("") }
     var rawBytesSize by remember { mutableLongStateOf(0L) }
     var encodedExport by remember { mutableStateOf<ExportableFile?>(null) }
 
     var base64Input by remember { mutableStateOf("") }
+    var uploadedDecodeFileName by remember { mutableStateOf<String?>(null) }
+    var uploadedDecodeBytes by remember { mutableLongStateOf(0L) }
+    var largeUploadedBase64 by remember { mutableStateOf<String?>(null) }
     var decodedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var decodeFormat by remember { mutableStateOf(OutputFormat.PNG) }
     var decodeName by remember { mutableStateOf("ImageConv_Base64") }
@@ -382,6 +389,7 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
 
     val encodeImageUri: (Uri) -> Unit = { uri ->
         selectedImageUri = uri
+        encodedSourceLabel = null
         scope.launch {
             busy = true
             encodedExport = null
@@ -400,11 +408,85 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
         }
     }
 
+    val encodeTextFileUri: (Uri) -> Unit = { uri ->
+        selectedImageUri = null
+        scope.launch {
+            busy = true
+            encodedExport = null
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    MoreUtilitiesEngine.encodeTextFileUriToBase64(context, uri, includeDataUri)
+                }
+            }
+            busy = false
+            res.onSuccess { uploaded ->
+                encodedSourceLabel = uploaded.fileName
+                encodedText = uploaded.content
+                rawBytesSize = uploaded.byteSize
+            }.onFailure {
+                snackbar.showSnackbar(it.message ?: "Unable to encode text file.")
+            }
+        }
+    }
+
+    val decodeBase64Text: (String) -> Unit = { payload ->
+        scope.launch {
+            busy = true
+            decodedExport = null
+            val res = withContext(Dispatchers.Default) {
+                runCatching { MoreUtilitiesEngine.decodeBase64ToBitmap(payload) }
+            }
+            busy = false
+            res.onSuccess { decodedBitmap = it }
+                .onFailure { snackbar.showSnackbar(it.message ?: "Decode failed.") }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             encodeImageUri(uri)
+        }
+    }
+
+    val encodeTextFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            encodeTextFileUri(uri)
+        }
+    }
+
+    val decodeTextFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                decodedExport = null
+                val readRes = withContext(Dispatchers.IO) {
+                    runCatching { MoreUtilitiesEngine.readTextFileFromUri(context, uri) }
+                }
+                busy = false
+                readRes.onSuccess { uploaded ->
+                    uploadedDecodeFileName = uploaded.fileName
+                    uploadedDecodeBytes = uploaded.byteSize
+                    if (uploaded.content.length <= 25_000) {
+                        largeUploadedBase64 = null
+                        base64Input = uploaded.content
+                    } else {
+                        // Keep multi-megabyte Base64 text out of TextField to prevent UI stutter
+                        largeUploadedBase64 = uploaded.content
+                        base64Input = ""
+                    }
+                    decodeName = ImageStorageRepository.stripExtension(uploaded.fileName)
+                        .ifBlank { "ImageConv_Base64" }
+                    decodeBase64Text(uploaded.content)
+                }.onFailure {
+                    snackbar.showSnackbar(it.message ?: "Unable to read text file.")
+                }
+            }
         }
     }
 
@@ -470,12 +552,28 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
                     Text("Pick Image to Encode")
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        encodeTextFilePicker.launch(arrayOf("text/plain", "text/*"))
+                    },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("base64_encode_upload_txt_button")
+                ) {
+                    Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Upload .TXT File to Encode")
+                }
+
                 if (selectedImageUri != null) {
                     OutlinedButton(
                         onClick = { showQuickEditor = true },
                         enabled = !busy,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("base64_edit_crop_button")
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("base64_edit_crop_button")
                     ) {
                         Icon(Icons.Outlined.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -497,8 +595,9 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
                 }
 
                 if (encodedText.isNotEmpty()) {
+                    val sourcePrefix = encodedSourceLabel?.let { "$it  •  " } ?: ""
                     Text(
-                        text = "Original: ${ImageStorageRepository.formatFileSize(rawBytesSize)}  •  Base64 length: ${encodedText.length} chars",
+                        text = "${sourcePrefix}Original: ${ImageStorageRepository.formatFileSize(rawBytesSize)}  •  Base64 length: ${encodedText.length} chars",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -574,17 +673,87 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
             }
         } else {
             ToolSectionCard(title = "Decode Base64 to Image", icon = Icons.Outlined.Image) {
-                OutlinedTextField(
-                    value = base64Input,
-                    onValueChange = { base64Input = it },
-                    label = { Text("Paste Base64 or Data URI") },
-                    minLines = 4,
-                    maxLines = 8,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("base64_input_field")
-                )
+                if (uploadedDecodeFileName != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = uploadedDecodeFileName.orEmpty(),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                val charLen = (largeUploadedBase64 ?: base64Input).length
+                                Text(
+                                    text = "${ImageStorageRepository.formatFileSize(uploadedDecodeBytes)}  •  $charLen chars",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    uploadedDecodeFileName = null
+                                    uploadedDecodeBytes = 0L
+                                    largeUploadedBase64 = null
+                                    base64Input = ""
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Clear,
+                                    contentDescription = "Clear uploaded text file"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (largeUploadedBase64 == null) {
+                    OutlinedTextField(
+                        value = base64Input,
+                        onValueChange = {
+                            base64Input = it
+                            if (uploadedDecodeFileName != null) {
+                                uploadedDecodeFileName = null
+                                uploadedDecodeBytes = 0L
+                            }
+                        },
+                        label = { Text("Paste Base64 or Data URI") },
+                        minLines = 4,
+                        maxLines = 8,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("base64_input_field")
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Text(
+                            text = largeUploadedBase64.orEmpty().take(320) + "…",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -594,6 +763,9 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
                         onClick = {
                             val pasted = clipboard.getText()?.text.orEmpty()
                             if (pasted.isNotBlank()) {
+                                largeUploadedBase64 = null
+                                uploadedDecodeFileName = null
+                                uploadedDecodeBytes = 0L
                                 base64Input = pasted
                             } else {
                                 scope.launch { snackbar.showSnackbar("Clipboard is empty.") }
@@ -608,28 +780,34 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Paste")
                     }
-                    Button(
+                    OutlinedButton(
                         onClick = {
-                            scope.launch {
-                                busy = true
-                                decodedExport = null
-                                val res = withContext(Dispatchers.Default) {
-                                    runCatching { MoreUtilitiesEngine.decodeBase64ToBitmap(base64Input) }
-                                }
-                                busy = false
-                                res.onSuccess { decodedBitmap = it }
-                                    .onFailure { snackbar.showSnackbar(it.message ?: "Decode failed.") }
-                            }
+                            decodeTextFilePicker.launch(arrayOf("text/plain", "text/*"))
                         },
-                        enabled = base64Input.isNotBlank() && !busy,
+                        enabled = !busy,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .testTag("base64_decode_button")
+                            .testTag("base64_decode_upload_txt_button")
                     ) {
-                        Text("Decode Image")
+                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Upload .TXT")
                     }
+                }
+
+                val activeDecodePayload = largeUploadedBase64 ?: base64Input
+                Button(
+                    onClick = { decodeBase64Text(activeDecodePayload) },
+                    enabled = activeDecodePayload.isNotBlank() && !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("base64_decode_button")
+                ) {
+                    Text("Decode Image")
                 }
 
                 decodedBitmap?.let { bmp ->
