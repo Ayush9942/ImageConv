@@ -71,6 +71,24 @@ data class PdfMetadataInfo(
     val modificationDate: String
 )
 
+enum class PdfWatermarkFont(val label: String) {
+    SANS_BOLD("Bold Sans"),
+    SANS_REGULAR("Clean Sans"),
+    SERIF_BOLD("Classic Serif"),
+    MONO_BOLD("Monospace")
+}
+
+enum class PdfWatermarkLayout(val label: String) {
+    SINGLE("Single"),
+    TILED("Tiled Grid")
+}
+
+enum class PdfWatermarkPageScope(val label: String) {
+    ALL_PAGES("All Pages"),
+    CURRENT_PAGE("Current Page"),
+    CUSTOM_RANGE("Page Range")
+}
+
 data class PdfEditOverlaySpec(
     val pageIndex: Int = 0,
     val textContent: String = "",
@@ -88,6 +106,20 @@ data class PdfEditOverlaySpec(
     val sigNormY: Float = 0.78f,
     val sigNormWidth: Float = 0.32f,
     val watermarkText: String = "",
+    val watermarkLogoBitmap: Bitmap? = null,
+    val watermarkNormX: Float = 0.5f,
+    val watermarkNormY: Float = 0.5f,
+    val watermarkOpacity: Float = 0.24f,
+    val watermarkRotationDeg: Float = 42f,
+    val watermarkFontSizePt: Float = 42f,
+    val watermarkLogoWidthFraction: Float = 0.28f,
+    val watermarkColorRgb: Triple<Int, Int, Int> = Triple(37, 99, 235),
+    val watermarkFont: PdfWatermarkFont = PdfWatermarkFont.SANS_BOLD,
+    val watermarkLayout: PdfWatermarkLayout = PdfWatermarkLayout.SINGLE,
+    val watermarkTileDensity: Int = 3,
+    val watermarkBehindContent: Boolean = false,
+    val watermarkPageScope: PdfWatermarkPageScope = PdfWatermarkPageScope.ALL_PAGES,
+    val watermarkPageRangeText: String = "",
     val watermarkAllPages: Boolean = true
 )
 
@@ -801,30 +833,151 @@ object PdfToolkitEngine {
                 }
             }
 
-            // Optional Watermark on current page or all pages
-            if (spec.watermarkText.isNotBlank()) {
+            // Optional Watermark (Text, Logo, or Both) with full positioning, rotation, color, opacity & tiling
+            val hasWmText = spec.watermarkText.isNotBlank()
+            val wmLogoBmp = spec.watermarkLogoBitmap?.takeIf { !it.isRecycled }
+            if (hasWmText || wmLogoBmp != null) {
                 val wm = sanitizePdfAscii(spec.watermarkText)
-                val pagesToMark = if (spec.watermarkAllPages) (0 until doc.numberOfPages) else (targetIdx..targetIdx)
-                pagesToMark.forEach { idx ->
+                val targetPages: List<Int> = when (spec.watermarkPageScope) {
+                    PdfWatermarkPageScope.ALL_PAGES -> {
+                        if (spec.watermarkAllPages) (0 until doc.numberOfPages).toList() else listOf(targetIdx)
+                    }
+                    PdfWatermarkPageScope.CURRENT_PAGE -> listOf(targetIdx)
+                    PdfWatermarkPageScope.CUSTOM_RANGE -> {
+                        val parsed = parsePageRange(spec.watermarkPageRangeText, doc.numberOfPages)
+                        if (parsed.isEmpty()) {
+                            throw IOException("Enter a valid page range (e.g. 1-${doc.numberOfPages}) for the watermark.")
+                        }
+                        parsed
+                    }
+                }
+
+                val pdLogo = wmLogoBmp?.let { LosslessFactory.createFromImage(doc, it) }
+                val wmFont = when (spec.watermarkFont) {
+                    PdfWatermarkFont.SANS_BOLD -> PDType1Font.HELVETICA_BOLD
+                    PdfWatermarkFont.SANS_REGULAR -> PDType1Font.HELVETICA
+                    PdfWatermarkFont.SERIF_BOLD -> PDType1Font.TIMES_BOLD
+                    PdfWatermarkFont.MONO_BOLD -> PDType1Font.COURIER_BOLD
+                }
+                val wmOpacity = spec.watermarkOpacity.coerceIn(0.05f, 1.0f)
+                val wmRed = spec.watermarkColorRgb.first.coerceIn(0, 255)
+                val wmGreen = spec.watermarkColorRgb.second.coerceIn(0, 255)
+                val wmBlue = spec.watermarkColorRgb.third.coerceIn(0, 255)
+                val rad = Math.toRadians(spec.watermarkRotationDeg.toDouble())
+                val cosR = kotlin.math.cos(rad).toFloat()
+                val sinR = kotlin.math.sin(rad).toFloat()
+                val appendMode = if (spec.watermarkBehindContent) {
+                    PDPageContentStream.AppendMode.PREPEND
+                } else {
+                    PDPageContentStream.AppendMode.APPEND
+                }
+
+                targetPages.forEach { idx ->
                     val pg = doc.getPage(idx)
-                    val box = pg.mediaBox
-                    PDPageContentStream(doc, pg, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                        val gs = PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = 0.20f }
+                    val box = pg.cropBox ?: pg.mediaBox
+                    val pageWidth = box.width.coerceAtLeast(1f)
+                    val pageHeight = box.height.coerceAtLeast(1f)
+                    val fontScale = (min(pageWidth, pageHeight) / 595f).coerceIn(0.55f, 2.2f)
+                    val effectiveFontSize = (spec.watermarkFontSizePt * fontScale).coerceIn(8f, 140f)
+
+                    val logoDrawW: Float
+                    val logoDrawH: Float
+                    if (pdLogo != null && wmLogoBmp != null) {
+                        val baseFrac = spec.watermarkLogoWidthFraction.coerceIn(0.06f, 0.80f)
+                        val scaledFrac = if (spec.watermarkLayout == PdfWatermarkLayout.TILED) {
+                            (baseFrac * 0.58f).coerceAtLeast(0.08f)
+                        } else {
+                            baseFrac
+                        }
+                        logoDrawW = pageWidth * scaledFrac
+                        val aspect = wmLogoBmp.height.toFloat() / wmLogoBmp.width.coerceAtLeast(1).toFloat()
+                        logoDrawH = (logoDrawW * aspect).coerceAtMost(pageHeight * 0.75f)
+                    } else {
+                        logoDrawW = 0f
+                        logoDrawH = 0f
+                    }
+
+                    val centers: List<Pair<Float, Float>> = if (spec.watermarkLayout == PdfWatermarkLayout.TILED) {
+                        val count = spec.watermarkTileDensity.coerceIn(2, 5)
+                        buildList {
+                            for (row in 0 until count) {
+                                val ny = (row + 0.5f) / count.toFloat()
+                                for (col in 0 until count) {
+                                    val nx = (col + 0.5f) / count.toFloat()
+                                    add(
+                                        (box.lowerLeftX + nx * pageWidth) to
+                                            (box.lowerLeftY + (1f - ny) * pageHeight)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val nx = spec.watermarkNormX.coerceIn(0.04f, 0.96f)
+                        val ny = spec.watermarkNormY.coerceIn(0.04f, 0.96f)
+                        listOf(
+                            (box.lowerLeftX + nx * pageWidth) to
+                                (box.lowerLeftY + (1f - ny) * pageHeight)
+                        )
+                    }
+
+                    PDPageContentStream(doc, pg, appendMode, true, true).use { cs ->
+                        val gs = PDExtendedGraphicsState().apply {
+                            nonStrokingAlphaConstant = wmOpacity
+                        }
                         cs.saveGraphicsState()
                         cs.setGraphicsStateParameters(gs)
-                        cs.setNonStrokingColor(110, 110, 125)
-                        cs.beginText()
-                        val fontSize = (min(box.width, box.height) * 0.085f).coerceIn(22f, 56f)
-                        cs.setFont(PDType1Font.HELVETICA_BOLD, fontSize)
-                        val textWidth = PDType1Font.HELVETICA_BOLD.getStringWidth(wm) / 1000f * fontSize
-                        val centerX = box.width / 2f
-                        val centerY = box.height / 2f
-                        val rad = Math.toRadians(42.0)
-                        val offsetX = centerX - (textWidth / 2f) * kotlin.math.cos(rad).toFloat()
-                        val offsetY = centerY - (textWidth / 2f) * kotlin.math.sin(rad).toFloat()
-                        cs.setTextMatrix(Matrix.getRotateInstance(rad, offsetX, offsetY))
-                        cs.showText(wm)
-                        cs.endText()
+                        cs.setNonStrokingColor(wmRed, wmGreen, wmBlue)
+
+                        val tileTextSize = if (spec.watermarkLayout == PdfWatermarkLayout.TILED) {
+                            (effectiveFontSize * 0.62f).coerceIn(8f, 90f)
+                        } else {
+                            effectiveFontSize
+                        }
+                        val tileTextWidth = if (hasWmText && wm.isNotEmpty()) {
+                            wmFont.getStringWidth(wm) / 1000f * tileTextSize
+                        } else {
+                            0f
+                        }
+                        val tileTextHeight = tileTextSize * 0.72f
+                        val gap = if (pdLogo != null && hasWmText && wm.isNotEmpty()) {
+                            (tileTextSize * 0.45f).coerceIn(6f, 22f)
+                        } else {
+                            0f
+                        }
+
+                        centers.forEach { (cx, cy) ->
+                            // Local Y-up offsets so combined Logo + Text stay locked together at any angle
+                            val logoLocalY = if (hasWmText && wm.isNotEmpty()) (gap + tileTextHeight) * 0.5f else 0f
+                            val textLocalY = if (pdLogo != null) -(gap + logoDrawH) * 0.5f else 0f
+
+                            if (pdLogo != null && logoDrawW > 0f && logoDrawH > 0f) {
+                                val logoCx = cx - logoLocalY * sinR
+                                val logoCy = cy + logoLocalY * cosR
+                                val halfW = logoDrawW * 0.5f
+                                val halfH = logoDrawH * 0.5f
+                                val imgTx = logoCx - halfW * cosR + halfH * sinR
+                                val imgTy = logoCy - halfW * sinR - halfH * cosR
+                                cs.saveGraphicsState()
+                                cs.transform(Matrix.getRotateInstance(rad, imgTx, imgTy))
+                                cs.drawImage(pdLogo, 0f, 0f, logoDrawW, logoDrawH)
+                                cs.restoreGraphicsState()
+                            }
+
+                            if (hasWmText && wm.isNotEmpty()) {
+                                val textCx = cx - textLocalY * sinR
+                                val textCy = cy + textLocalY * cosR
+                                val halfW = tileTextWidth * 0.5f
+                                val halfH = tileTextHeight * 0.5f
+                                val txtTx = textCx - halfW * cosR + halfH * sinR
+                                val txtTy = textCy - halfW * sinR - halfH * cosR
+                                cs.beginText()
+                                cs.setFont(wmFont, tileTextSize)
+                                cs.setTextMatrix(Matrix.getRotateInstance(rad, txtTx, txtTy))
+                                cs.showText(wm)
+                                cs.endText()
+                            }
+                        }
+
                         cs.restoreGraphicsState()
                     }
                 }

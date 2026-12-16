@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
@@ -47,7 +46,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +54,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +79,8 @@ import com.example.data.ImageStorageRepository
 import com.example.data.ToolkitExportHelper
 import com.example.tools.pdf.PdfEditOverlaySpec
 import com.example.tools.pdf.PdfToolkitEngine
+import com.example.tools.pdf.PdfWatermarkLayout
+import com.example.tools.pdf.PdfWatermarkPageScope
 import com.example.ui.components.ErrorBannerCard
 import com.example.ui.components.ProcessingBanner
 import com.example.ui.components.ToolScaffold
@@ -138,9 +139,12 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var sigY by remember { mutableFloatStateOf(0.80f) }
 
-    // Watermark
-    var watermarkText by remember { mutableStateOf("") }
-    var watermarkAllPages by remember { mutableStateOf(true) }
+    // Watermark Studio
+    var watermarkState by remember { mutableStateOf(PdfWatermarkEditorState()) }
+
+    val latestActiveTab by rememberUpdatedState(activeTab)
+    val latestWatermarkState by rememberUpdatedState(watermarkState)
+    val latestPageBitmap by rememberUpdatedState(pageBitmap)
 
     var customName by remember { mutableStateOf("edited_document") }
     var processing by remember { mutableStateOf(false) }
@@ -211,8 +215,22 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                     highlightNormY = highlightY,
                                     signatureBitmap = sigBmp,
                                     sigNormY = sigY,
-                                    watermarkText = watermarkText,
-                                    watermarkAllPages = watermarkAllPages
+                                    watermarkText = watermarkState.effectiveText,
+                                    watermarkLogoBitmap = watermarkState.effectiveLogo,
+                                    watermarkNormX = watermarkState.normX,
+                                    watermarkNormY = watermarkState.normY,
+                                    watermarkOpacity = watermarkState.opacity,
+                                    watermarkRotationDeg = watermarkState.rotationDeg,
+                                    watermarkFontSizePt = watermarkState.fontSizePt,
+                                    watermarkLogoWidthFraction = watermarkState.logoWidthFraction,
+                                    watermarkColorRgb = watermarkState.colorRgb,
+                                    watermarkFont = watermarkState.font,
+                                    watermarkLayout = watermarkState.layout,
+                                    watermarkTileDensity = watermarkState.tileDensity,
+                                    watermarkBehindContent = watermarkState.behindContent,
+                                    watermarkPageScope = watermarkState.pageScope,
+                                    watermarkPageRangeText = watermarkState.pageRangeText,
+                                    watermarkAllPages = watermarkState.pageScope == PdfWatermarkPageScope.ALL_PAGES
                                 ),
                                 customName = customName
                             )
@@ -304,12 +322,47 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val previewHint = when (activeTab) {
+                        PdfEditTab.TEXT -> "Tap anywhere on the page to position text"
+                        PdfEditTab.SIGN -> "Tap vertically on the page to move signature position"
+                        PdfEditTab.WATERMARK -> if (watermarkState.layout == PdfWatermarkLayout.SINGLE) {
+                            "Tap or drag anywhere on the page to position watermark"
+                        } else {
+                            "Live tiled watermark preview — customize spacing & angle below"
+                        }
+                    }
                     Text(
-                        text = "Tap anywhere on the page to position text",
+                        text = previewHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
+
+                    val updatePointOnPage: (Offset, Int, Int) -> Unit = { offset, boxW, boxH ->
+                        val bmp = latestPageBitmap
+                        val bounds = computeFittedPageBounds(
+                            containerWidth = boxW.toFloat(),
+                            containerHeight = boxH.toFloat(),
+                            bitmapWidth = bmp?.width ?: boxW,
+                            bitmapHeight = bmp?.height ?: boxH
+                        )
+                        val nx = ((offset.x - bounds.left) / bounds.width().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                        val ny = ((offset.y - bounds.top) / bounds.height().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                        when (latestActiveTab) {
+                            PdfEditTab.TEXT -> {
+                                textNormX = nx.coerceIn(0.05f, 0.85f)
+                                textNormY = ny.coerceIn(0.08f, 0.92f)
+                            }
+                            PdfEditTab.SIGN -> {
+                                sigY = ny.coerceIn(0.10f, 0.92f)
+                            }
+                            PdfEditTab.WATERMARK -> {
+                                if (latestWatermarkState.layout == PdfWatermarkLayout.SINGLE) {
+                                    watermarkState = latestWatermarkState.copy(normX = nx, normY = ny)
+                                }
+                            }
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
@@ -324,8 +377,17 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                 .fillMaxSize()
                                 .pointerInput(Unit) {
                                     detectTapGestures { offset ->
-                                        textNormX = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.85f)
-                                        textNormY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
+                                        updatePointOnPage(offset, size.width, size.height)
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, _ ->
+                                        if (latestActiveTab == PdfEditTab.WATERMARK &&
+                                            latestWatermarkState.layout == PdfWatermarkLayout.SINGLE
+                                        ) {
+                                            change.consume()
+                                            updatePointOnPage(change.position, size.width, size.height)
+                                        }
                                     }
                                 },
                             contentAlignment = Alignment.Center
@@ -337,25 +399,47 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                                PdfWatermarkPreviewOverlay(
+                                    state = watermarkState,
+                                    pageBitmapWidth = bmp.width,
+                                    pageBitmapHeight = bmp.height,
+                                    showTargetHandle = activeTab == PdfEditTab.WATERMARK,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
                             Canvas(Modifier.fillMaxSize()) {
+                                val bmp = pageBitmap
+                                val bounds = computeFittedPageBounds(
+                                    size.width,
+                                    size.height,
+                                    bmp?.width ?: size.width.roundToInt(),
+                                    bmp?.height ?: size.height.roundToInt()
+                                )
                                 if (addHighlight) {
                                     drawRect(
                                         color = Color(0x55FFE040),
-                                        topLeft = Offset(0.12f * size.width, highlightY * size.height),
-                                        size = androidx.compose.ui.geometry.Size(0.55f * size.width, 0.05f * size.height)
+                                        topLeft = Offset(
+                                            bounds.left + 0.12f * bounds.width(),
+                                            bounds.top + highlightY * bounds.height()
+                                        ),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            0.55f * bounds.width(),
+                                            0.05f * bounds.height()
+                                        )
                                     )
                                 }
                                 if (overlayText.isNotBlank()) {
+                                    val tx = bounds.left + textNormX * bounds.width()
+                                    val ty = bounds.top + textNormY * bounds.height()
                                     drawCircle(
                                         color = Color(0xFF1D4ED8),
                                         radius = 7.dp.toPx(),
-                                        center = Offset(textNormX * size.width, textNormY * size.height)
+                                        center = Offset(tx, ty)
                                     )
                                     drawCircle(
                                         color = Color.White,
                                         radius = 3.dp.toPx(),
-                                        center = Offset(textNormX * size.width, textNormY * size.height)
+                                        center = Offset(tx, ty)
                                     )
                                 }
                             }
@@ -545,32 +629,14 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                     }
 
                     PdfEditTab.WATERMARK -> {
-                        ToolSectionCard(title = "Watermark & Output", icon = Icons.Outlined.WaterDrop) {
-                            OutlinedTextField(
-                                value = watermarkText,
-                                onValueChange = { watermarkText = it },
-                                label = { Text("Watermark text (e.g. CONFIDENTIAL)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Apply watermark to all pages", style = MaterialTheme.typography.bodyMedium)
-                                Switch(checked = watermarkAllPages, onCheckedChange = { watermarkAllPages = it })
-                            }
-                            OutlinedTextField(
-                                value = customName,
-                                onValueChange = { customName = it },
-                                label = { Text("Output filename") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                        PdfWatermarkEditorPanel(
+                            state = watermarkState,
+                            onStateChange = { watermarkState = it },
+                            currentPageNumber = currentPage + 1,
+                            pageCount = pageCount,
+                            customFileName = customName,
+                            onCustomFileNameChange = { customName = it }
+                        )
                     }
                 }
             }
@@ -625,7 +691,11 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             color = Color.White
                         )
                         Text(
-                            text = "Tap anywhere on the page to place text marker",
+                            text = when (activeTab) {
+                                PdfEditTab.WATERMARK -> "Tap or drag to move watermark"
+                                PdfEditTab.SIGN -> "Tap vertically to set signature height"
+                                PdfEditTab.TEXT -> "Tap anywhere on the page to place text marker"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f)
                         )
@@ -639,8 +709,46 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                         .pointerInput(Unit) {
                             detectTapGestures { offset ->
-                                textNormX = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.85f)
-                                textNormY = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
+                                val bmp = latestPageBitmap
+                                val bounds = computeFittedPageBounds(
+                                    size.width.toFloat(),
+                                    size.height.toFloat(),
+                                    bmp?.width ?: size.width,
+                                    bmp?.height ?: size.height
+                                )
+                                val nx = ((offset.x - bounds.left) / bounds.width().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                                val ny = ((offset.y - bounds.top) / bounds.height().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                                when (latestActiveTab) {
+                                    PdfEditTab.WATERMARK -> {
+                                        if (latestWatermarkState.layout == PdfWatermarkLayout.SINGLE) {
+                                            watermarkState = latestWatermarkState.copy(normX = nx, normY = ny)
+                                        }
+                                    }
+                                    PdfEditTab.SIGN -> sigY = ny.coerceIn(0.10f, 0.92f)
+                                    PdfEditTab.TEXT -> {
+                                        textNormX = nx.coerceIn(0.05f, 0.85f)
+                                        textNormY = ny.coerceIn(0.08f, 0.92f)
+                                    }
+                                }
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                if (latestActiveTab == PdfEditTab.WATERMARK &&
+                                    latestWatermarkState.layout == PdfWatermarkLayout.SINGLE
+                                ) {
+                                    change.consume()
+                                    val bmp = latestPageBitmap
+                                    val bounds = computeFittedPageBounds(
+                                        size.width.toFloat(),
+                                        size.height.toFloat(),
+                                        bmp?.width ?: size.width,
+                                        bmp?.height ?: size.height
+                                    )
+                                    val nx = ((change.position.x - bounds.left) / bounds.width().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                                    val ny = ((change.position.y - bounds.top) / bounds.height().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                                    watermarkState = latestWatermarkState.copy(normX = nx, normY = ny)
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -652,25 +760,47 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
+                        PdfWatermarkPreviewOverlay(
+                            state = watermarkState,
+                            pageBitmapWidth = bmp.width,
+                            pageBitmapHeight = bmp.height,
+                            showTargetHandle = activeTab == PdfEditTab.WATERMARK,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                     Canvas(Modifier.fillMaxSize()) {
+                        val bmp = pageBitmap
+                        val bounds = computeFittedPageBounds(
+                            size.width,
+                            size.height,
+                            bmp?.width ?: size.width.roundToInt(),
+                            bmp?.height ?: size.height.roundToInt()
+                        )
                         if (addHighlight) {
                             drawRect(
                                 color = Color(0x55FFE040),
-                                topLeft = Offset(0.12f * size.width, highlightY * size.height),
-                                size = androidx.compose.ui.geometry.Size(0.55f * size.width, 0.05f * size.height)
+                                topLeft = Offset(
+                                    bounds.left + 0.12f * bounds.width(),
+                                    bounds.top + highlightY * bounds.height()
+                                ),
+                                size = androidx.compose.ui.geometry.Size(
+                                    0.55f * bounds.width(),
+                                    0.05f * bounds.height()
+                                )
                             )
                         }
                         if (overlayText.isNotBlank()) {
+                            val tx = bounds.left + textNormX * bounds.width()
+                            val ty = bounds.top + textNormY * bounds.height()
                             drawCircle(
                                 color = Color(0xFF1D4ED8),
                                 radius = 9.dp.toPx(),
-                                center = Offset(textNormX * size.width, textNormY * size.height)
+                                center = Offset(tx, ty)
                             )
                             drawCircle(
                                 color = Color.White,
                                 radius = 4.dp.toPx(),
-                                center = Offset(textNormX * size.width, textNormY * size.height)
+                                center = Offset(tx, ty)
                             )
                         }
                     }
