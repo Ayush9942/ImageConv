@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_imageconv_logo,@drawable/ic_imageconv_logo_fg,@drawable/ic_pdf_studio_logo,@drawable/ic_launcher_background,@drawable/ic_launcher_foreground,@mipmap/ic_launcher*,@font/*,@xml/*"
+    tools:shrinkMode="safe" />
