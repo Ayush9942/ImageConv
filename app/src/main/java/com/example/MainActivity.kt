@@ -321,19 +321,22 @@ private fun ImageConvNavHost(
                         hasAvailableUpdate = hasAvailableUpdate,
                         updateState = updateState,
                         updateBannerDismissed = updateBannerDismissed,
-                        onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                        isActivePage = pagerState.currentPage == 0
                     )
 
                     1 -> PdfHubScreen(
                         onOpenTool = openTool,
                         onOpenSettings = onOpenSettings,
-                        hasAvailableUpdate = hasAvailableUpdate
+                        hasAvailableUpdate = hasAvailableUpdate,
+                        isActivePage = pagerState.currentPage == 1
                     )
 
                     else -> UtilitiesHubScreen(
                         onOpenTool = openTool,
                         onOpenSettings = onOpenSettings,
-                        hasAvailableUpdate = hasAvailableUpdate
+                        hasAvailableUpdate = hasAvailableUpdate,
+                        isActivePage = pagerState.currentPage == 2
                     )
                 }
             }

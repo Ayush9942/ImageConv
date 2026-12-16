@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.outlined.AddToPhotos
@@ -65,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +84,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.FeatureGroupCard
+import com.example.ui.components.FeatureGroupDetailBanner
+import com.example.ui.components.FeatureItemCard
+import com.example.ui.components.HubSectionHeader
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
@@ -126,11 +134,31 @@ const val ROUTE_TOOL_COMPARE = "tool_compare"
 const val ROUTE_TOOL_CONTACT_SHEET = "tool_contact_sheet"
 const val ROUTE_TOOL_SVG_VIEWER = "tool_svg_viewer"
 
-private enum class ToolCategory(val title: String) {
-    IMAGE("Image Tools"),
-    SCANNER("Document Scanner"),
-    PDF("PDF Tools"),
-    MORE("More Utilities")
+private enum class HomeFeatureGroup(
+    val title: String,
+    val description: String,
+    val icon: ImageVector
+) {
+    CONVERT_OPTIMIZE(
+        title = "Convert & Optimize",
+        description = "Format Converter, Image Compressor, Image Resizer",
+        icon = Icons.Outlined.AutoFixHigh
+    ),
+    EDIT_PRIVACY(
+        title = "Edit & Metadata",
+        description = "Image Editor, EXIF & Metadata",
+        icon = Icons.Outlined.Tune
+    ),
+    SCAN_CAPTURE(
+        title = "Scan & Extract",
+        description = "Document Scanner, OCR Text Extractor",
+        icon = Icons.Outlined.DocumentScanner
+    ),
+    PDF_COMPARE(
+        title = "Quick PDF & Compare",
+        description = "Image to PDF, Image Comparison",
+        icon = Icons.Outlined.Compare
+    )
 }
 
 private data class ToolEntry(
@@ -138,18 +166,20 @@ private data class ToolEntry(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val category: ToolCategory,
+    val homeGroup: HomeFeatureGroup?,
+    val searchSection: String,
     val keywords: String
 )
 
 private val ALL_TOOLS = listOf(
-    // Image Tools (5)
+    // Home: Convert & Optimize
     ToolEntry(
         route = ROUTE_TOOL_CONVERTER,
         title = "Format Converter",
         subtitle = "JPG, PNG, WEBP, BMP",
         icon = Icons.Outlined.AutoFixHigh,
-        category = ToolCategory.IMAGE,
+        homeGroup = HomeFeatureGroup.CONVERT_OPTIMIZE,
+        searchSection = "Image Tools",
         keywords = "convert jpg jpeg png webp bmp format transparency"
     ),
     ToolEntry(
@@ -157,7 +187,8 @@ private val ALL_TOOLS = listOf(
         title = "Image Compressor",
         subtitle = "Quality & target KB",
         icon = Icons.Outlined.Compress,
-        category = ToolCategory.IMAGE,
+        homeGroup = HomeFeatureGroup.CONVERT_OPTIMIZE,
+        searchSection = "Image Tools",
         keywords = "compress shrink reduce size kb quality batch"
     ),
     ToolEntry(
@@ -165,15 +196,19 @@ private val ALL_TOOLS = listOf(
         title = "Image Resizer",
         subtitle = "Custom px & ratio",
         icon = Icons.Outlined.AspectRatio,
-        category = ToolCategory.IMAGE,
+        homeGroup = HomeFeatureGroup.CONVERT_OPTIMIZE,
+        searchSection = "Image Tools",
         keywords = "resize dimensions width height scale aspect ratio"
     ),
+
+    // Home: Edit & Metadata
     ToolEntry(
         route = ROUTE_TOOL_EDITOR,
         title = "Image Editor",
         subtitle = "Crop, rotate & filters",
         icon = Icons.Outlined.Tune,
-        category = ToolCategory.IMAGE,
+        homeGroup = HomeFeatureGroup.EDIT_PRIVACY,
+        searchSection = "Image Tools",
         keywords = "edit crop rotate flip brightness contrast saturation filter"
     ),
     ToolEntry(
@@ -181,35 +216,59 @@ private val ALL_TOOLS = listOf(
         title = "EXIF & Metadata",
         subtitle = "View, edit or strip",
         icon = Icons.Outlined.Info,
-        category = ToolCategory.IMAGE,
+        homeGroup = HomeFeatureGroup.EDIT_PRIVACY,
+        searchSection = "Image Tools",
         keywords = "exif metadata camera gps strip privacy tags"
     ),
 
-    // Document Scanner (1)
+    // Home: Scan & Extract
     ToolEntry(
         route = ROUTE_TOOL_SCANNER,
         title = "Document Scanner",
         subtitle = "Edge detect & multi-page",
         icon = Icons.Outlined.DocumentScanner,
-        category = ToolCategory.SCANNER,
+        homeGroup = HomeFeatureGroup.SCAN_CAPTURE,
+        searchSection = "Document Scanner",
         keywords = "scan camera paper receipt perspective shadow cleanup pdf"
     ),
+    ToolEntry(
+        route = ROUTE_TOOL_OCR,
+        title = "OCR Text Extractor",
+        subtitle = "Image & PDF to text",
+        icon = Icons.Outlined.TextFields,
+        homeGroup = HomeFeatureGroup.SCAN_CAPTURE,
+        searchSection = "Utilities",
+        keywords = "ocr text recognition extract copy image pdf"
+    ),
 
-    // PDF Tools (13)
+    // Home: Quick PDF & Compare (plus full searchability across app)
     ToolEntry(
         route = ROUTE_TOOL_IMG_TO_PDF,
         title = "Image to PDF",
         subtitle = "Combine photos to PDF",
         icon = Icons.Outlined.PictureAsPdf,
-        category = ToolCategory.PDF,
+        homeGroup = HomeFeatureGroup.PDF_COMPARE,
+        searchSection = "PDF Tools",
         keywords = "image photo jpg png to pdf document a4 letter"
     ),
+    ToolEntry(
+        route = ROUTE_TOOL_COMPARE,
+        title = "Image Comparison",
+        subtitle = "Before/after split view",
+        icon = Icons.Outlined.Compare,
+        homeGroup = HomeFeatureGroup.PDF_COMPARE,
+        searchSection = "Utilities",
+        keywords = "compare diff before after slider quality"
+    ),
+
+    // Searchable PDF & Utility tools
     ToolEntry(
         route = ROUTE_TOOL_PDF_TO_IMG,
         title = "PDF to Image",
         subtitle = "Render pages as JPG/PNG",
         icon = Icons.Outlined.PhotoLibrary,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "pdf to image export pages jpg png"
     ),
     ToolEntry(
@@ -217,7 +276,8 @@ private val ALL_TOOLS = listOf(
         title = "PDF Compressor",
         subtitle = "Reduce PDF file size",
         icon = Icons.Outlined.Compress,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "compress shrink optimize pdf size"
     ),
     ToolEntry(
@@ -225,7 +285,8 @@ private val ALL_TOOLS = listOf(
         title = "Merge PDF",
         subtitle = "Combine multiple PDFs",
         icon = Icons.Outlined.MergeType,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "merge join combine pdf files"
     ),
     ToolEntry(
@@ -233,7 +294,8 @@ private val ALL_TOOLS = listOf(
         title = "Split PDF",
         subtitle = "Extract page ranges",
         icon = Icons.Outlined.CallSplit,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "split extract pages range pdf"
     ),
     ToolEntry(
@@ -241,7 +303,8 @@ private val ALL_TOOLS = listOf(
         title = "Add Pages",
         subtitle = "Insert PDF or images",
         icon = Icons.Outlined.AddToPhotos,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "add append insert pages images into pdf"
     ),
     ToolEntry(
@@ -249,7 +312,8 @@ private val ALL_TOOLS = listOf(
         title = "Remove Pages",
         subtitle = "Delete unwanted pages",
         icon = Icons.Outlined.DeleteOutline,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "remove delete drop pages pdf"
     ),
     ToolEntry(
@@ -257,7 +321,8 @@ private val ALL_TOOLS = listOf(
         title = "Reorder Pages",
         subtitle = "Arrange page sequence",
         icon = Icons.Outlined.SwapVert,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "reorder rearrange sort organize pages pdf"
     ),
     ToolEntry(
@@ -265,7 +330,8 @@ private val ALL_TOOLS = listOf(
         title = "Rotate PDF",
         subtitle = "Turn pages 90°/180°/270°",
         icon = Icons.Outlined.RotateRight,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "rotate turn orientation landscape portrait pdf"
     ),
     ToolEntry(
@@ -273,7 +339,8 @@ private val ALL_TOOLS = listOf(
         title = "PDF Editor",
         subtitle = "Text, sign & watermark",
         icon = Icons.Outlined.Draw,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "edit pdf annotate text highlight signature watermark"
     ),
     ToolEntry(
@@ -281,7 +348,8 @@ private val ALL_TOOLS = listOf(
         title = "PDF Metadata",
         subtitle = "Inspect document info",
         icon = Icons.Outlined.Info,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "metadata author title producer version pdf properties"
     ),
     ToolEntry(
@@ -289,7 +357,8 @@ private val ALL_TOOLS = listOf(
         title = "Page Numbering",
         subtitle = "Stamp page numbers",
         icon = Icons.Outlined.FormatListNumbered,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "page numbers numbering header footer pdf"
     ),
     ToolEntry(
@@ -297,25 +366,17 @@ private val ALL_TOOLS = listOf(
         title = "Protect PDF",
         subtitle = "Encrypt with password",
         icon = Icons.Outlined.Lock,
-        category = ToolCategory.PDF,
+        homeGroup = null,
+        searchSection = "PDF Tools",
         keywords = "password encrypt lock security protect pdf"
-    ),
-
-    // More Utilities (6)
-    ToolEntry(
-        route = ROUTE_TOOL_OCR,
-        title = "OCR Text Extractor",
-        subtitle = "Image & PDF to text",
-        icon = Icons.Outlined.TextFields,
-        category = ToolCategory.MORE,
-        keywords = "ocr text recognition extract copy image pdf"
     ),
     ToolEntry(
         route = ROUTE_TOOL_BASE64,
         title = "Base64 Converter",
         subtitle = "Image ↔ Base64 string",
         icon = Icons.Outlined.Code,
-        category = ToolCategory.MORE,
+        homeGroup = null,
+        searchSection = "Utilities",
         keywords = "base64 encode decode data uri image string"
     ),
     ToolEntry(
@@ -323,23 +384,17 @@ private val ALL_TOOLS = listOf(
         title = "Color Picker",
         subtitle = "Sample HEX, RGB & HSL",
         icon = Icons.Outlined.Colorize,
-        category = ToolCategory.MORE,
+        homeGroup = null,
+        searchSection = "Utilities",
         keywords = "color picker eyedropper hex rgb hsl palette"
-    ),
-    ToolEntry(
-        route = ROUTE_TOOL_COMPARE,
-        title = "Image Comparison",
-        subtitle = "Before/after split view",
-        icon = Icons.Outlined.Compare,
-        category = ToolCategory.MORE,
-        keywords = "compare diff before after slider quality"
     ),
     ToolEntry(
         route = ROUTE_TOOL_CONTACT_SHEET,
         title = "Contact Sheet",
         subtitle = "Multi-photo grid sheet",
         icon = Icons.Outlined.GridView,
-        category = ToolCategory.MORE,
+        homeGroup = null,
+        searchSection = "Utilities",
         keywords = "contact sheet collage grid thumbnail gallery print"
     ),
     ToolEntry(
@@ -347,7 +402,8 @@ private val ALL_TOOLS = listOf(
         title = "SVG Viewer",
         subtitle = "Inspect & export vector",
         icon = Icons.Outlined.ZoomIn,
-        category = ToolCategory.MORE,
+        homeGroup = null,
+        searchSection = "Utilities",
         keywords = "svg vector xml view render png jpg"
     )
 )
@@ -360,46 +416,46 @@ fun ToolsHubScreen(
     updateState: UpdateCheckState = UpdateCheckState.Idle,
     updateBannerDismissed: Boolean = false,
     onDismissUpdateBanner: () -> Unit = {},
+    isActivePage: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
+    var selectedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val filteredTools = remember(searchQuery) {
+    val selectedGroup = remember(selectedGroupName) {
+        HomeFeatureGroup.entries.firstOrNull { it.name == selectedGroupName }
+    }
+
+    BackHandler(enabled = isActivePage && selectedGroup != null) {
+        selectedGroupName = null
+    }
+
+    val searchResults = remember(searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) ALL_TOOLS.filter { it.category == ToolCategory.IMAGE || it.category == ToolCategory.SCANNER }
+        if (q.isEmpty()) emptyList()
         else ALL_TOOLS.filter {
             it.title.lowercase().contains(q) ||
                 it.subtitle.lowercase().contains(q) ||
                 it.keywords.contains(q) ||
-                it.category.title.lowercase().contains(q)
+                it.searchSection.lowercase().contains(q) ||
+                (it.homeGroup?.title?.lowercase()?.contains(q) == true)
         }
     }
 
+    val groupItems = remember(selectedGroup) {
+        if (selectedGroup == null) emptyList()
+        else ALL_TOOLS.filter { it.homeGroup == selectedGroup }
+    }
+
+    val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
+
     Box(modifier = modifier.fillMaxSize()) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize()
-        ) {
-
-            val columns = when {
-                maxWidth >= 900.dp -> 4
-                maxWidth >= 600.dp -> 3
-                else -> 2
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 600.dp
+            val groupRows = remember(isWide) {
+                HomeFeatureGroup.entries.chunked(if (isWide) 2 else 1)
             }
-
-            val groupedRows = remember(filteredTools, columns) {
-                val categories = listOf(
-                    ToolCategory.IMAGE,
-                    ToolCategory.SCANNER,
-                    ToolCategory.PDF,
-                    ToolCategory.MORE
-                )
-                categories.mapNotNull { category ->
-                    val items = filteredTools.filter { it.category == category }
-                    if (items.isEmpty()) null else Triple(category, items.size, items.chunked(columns))
-                }
-            }
-            val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
 
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -414,7 +470,7 @@ fun ToolsHubScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (availableUpdate != null && !updateBannerDismissed) {
+                    if (availableUpdate != null && !updateBannerDismissed && selectedGroup == null) {
                         item(key = "update_banner", contentType = "banner") {
                             UpdateAvailableBanner(
                                 info = availableUpdate,
@@ -429,10 +485,10 @@ fun ToolsHubScreen(
                         }
                     }
 
-                    // Liquid Glass Search Bar
+                    // Search Bar
                     item(key = "search_bar", contentType = "search") {
                         LiquidGlassCard(
-                            cornerRadius = 22.dp,
+                            cornerRadius = 18.dp,
                             tone = GlassTone.Neutral,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -441,7 +497,7 @@ fun ToolsHubScreen(
                                 onValueChange = { searchQuery = it },
                                 placeholder = {
                                     Text(
-                                        text = "Search image, scan & utility tools…",
+                                        text = "Search all image, scan, PDF & utility tools…",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
@@ -463,7 +519,7 @@ fun ToolsHubScreen(
                                     }
                                 },
                                 singleLine = true,
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     unfocusedContainerColor = Color.Transparent,
                                     focusedContainerColor = Color.Transparent,
@@ -477,61 +533,120 @@ fun ToolsHubScreen(
                         }
                     }
 
-                    // Featured Hero Quick-Launch Glass Cards
-                    if (searchQuery.isBlank()) {
+                    if (searchQuery.isNotBlank()) {
+                        // Direct Search Results across all tools
+                        if (searchResults.isEmpty()) {
+                            item(key = "empty_state", contentType = "empty") {
+                                LiquidGlassCard(
+                                    cornerRadius = 18.dp,
+                                    tone = GlassTone.Neutral,
+                                    contentPadding = PaddingValues(28.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "No matching tools",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Try searching for JPG, PDF, OCR, Scan, Compress, or SVG.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            item(key = "search_header", contentType = "section_header") {
+                                HubSectionHeader(
+                                    title = "Matching Features",
+                                    badgeText = "${searchResults.size} ${if (searchResults.size == 1) "tool" else "tools"}"
+                                )
+                            }
+                            items(
+                                items = searchResults,
+                                key = { "search_${it.route}" },
+                                contentType = { "feature_item" }
+                            ) { tool ->
+                                FeatureItemCard(
+                                    title = tool.title,
+                                    subtitle = "${tool.searchSection} • ${tool.subtitle}",
+                                    icon = tool.icon,
+                                    testTag = "tool_card_${tool.route}",
+                                    onClick = { onOpenTool(tool.route) }
+                                )
+                            }
+                        }
+                    } else if (selectedGroup != null) {
+                        // Opened Feature Group view -> click a feature to go straight to that tool
+                        item(key = "group_detail_banner", contentType = "group_banner") {
+                            FeatureGroupDetailBanner(
+                                title = selectedGroup.title,
+                                description = selectedGroup.description,
+                                featureCount = groupItems.size,
+                                icon = selectedGroup.icon,
+                                backLabel = "All Home groups",
+                                onBackToGroups = { selectedGroupName = null }
+                            )
+                        }
+                        items(
+                            items = groupItems,
+                            key = { "home_group_item_${it.route}" },
+                            contentType = { "feature_item" }
+                        ) { tool ->
+                            FeatureItemCard(
+                                title = tool.title,
+                                subtitle = tool.subtitle,
+                                icon = tool.icon,
+                                testTag = "tool_card_${tool.route}",
+                                onClick = { onOpenTool(tool.route) }
+                            )
+                        }
+                    } else {
+                        // Home Overview: Quick-Launch Hero Cards + Clickable Feature Groups
                         item(key = "hero_banner", contentType = "hero") {
                             FeaturedActionBanner(
                                 onOpenConverter = { onOpenTool(ROUTE_TOOL_CONVERTER) },
                                 onOpenScanner = { onOpenTool(ROUTE_TOOL_SCANNER) }
                             )
                         }
-                    }
 
-                    if (groupedRows.isEmpty()) {
-                        item(key = "empty_state", contentType = "empty") {
-                            LiquidGlassCard(
-                                cornerRadius = 24.dp,
-                                tone = GlassTone.Neutral,
-                                contentPadding = PaddingValues(28.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        item(key = "groups_header", contentType = "section_header") {
+                            HubSectionHeader(
+                                title = "Feature Groups",
+                                badgeText = "${HomeFeatureGroup.entries.size} groups"
+                            )
+                        }
+
+                        itemsIndexed(
+                            items = groupRows,
+                            key = { idx, row -> "home_group_row_${row.first().name}_$idx" },
+                            contentType = { _, _ -> "group_row" }
+                        ) { _, rowGroups ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "No matching tools",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Try searching for JPG, PDF, OCR, Scan, Compress, or SVG.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                rowGroups.forEach { group ->
+                                    val count = ALL_TOOLS.count { it.homeGroup == group }
+                                    FeatureGroupCard(
+                                        title = group.title,
+                                        description = group.description,
+                                        featureCount = count,
+                                        icon = group.icon,
+                                        testTag = "home_group_card_${group.name.lowercase()}",
+                                        onClick = { selectedGroupName = group.name },
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
-                            }
-                        }
-                    } else {
-                        groupedRows.forEach { (category, count, rows) ->
-                            item(key = "header_${category.name}", contentType = "section_header") {
-                                ToolCategoryHeader(
-                                    category = category,
-                                    count = count
-                                )
-                            }
-                            itemsIndexed(
-                                items = rows,
-                                key = { idx, row -> "row_${category.name}_${row.first().route}_$idx" },
-                                contentType = { _, _ -> "tool_row" }
-                            ) { _, rowItems ->
-                                ToolCategoryRow(
-                                    category = category,
-                                    rowItems = rowItems,
-                                    columns = columns,
-                                    onOpenTool = onOpenTool
-                                )
+                                if (isWide && rowGroups.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -539,24 +654,39 @@ fun ToolsHubScreen(
             }
         }
 
-        // Top App Bar (zero nested layerBackdrop for smooth 60-120 FPS scrolling)
+        // Top App Bar: Shows Main App Logo on Home, or Back button when viewing a Feature Group
         LiquidGlassTopBar(
-            title = stringResource(R.string.app_name),
-            subtitle = stringResource(R.string.app_subtitle),
+            title = selectedGroup?.title ?: stringResource(R.string.app_name),
+            subtitle = if (selectedGroup != null) "Home • Tap a feature to open" else stringResource(R.string.app_subtitle),
             backdrop = null,
             navigationIcon = {
-                Box(
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_imageconv_logo),
-                        contentDescription = stringResource(R.string.app_logo_cd),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                if (selectedGroup != null) {
+                    LiquidGlassIconButton(
+                        onClick = { selectedGroupName = null },
+                        backdrop = null,
+                        modifier = Modifier.testTag("home_group_top_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Home groups",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_imageconv_logo),
+                            contentDescription = stringResource(R.string.app_logo_cd),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             },
             actions = {
@@ -596,9 +726,8 @@ private fun UpdateAvailableBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hub_update_banner"),
-        cornerRadius = 24.dp,
+        cornerRadius = 20.dp,
         tone = GlassTone.Cobalt,
-        elevatedShadow = true,
         contentPadding = PaddingValues(16.dp)
     ) {
         Column(
@@ -610,7 +739,7 @@ private fun UpdateAvailableBanner(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primary
                 ) {
                     Icon(
@@ -654,7 +783,7 @@ private fun UpdateAvailableBanner(
                 LiquidGlassButton(
                     onClick = onUpdateClick,
                     tone = GlassTone.Elevated,
-                    cornerRadius = 14.dp,
+                    cornerRadius = 12.dp,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     modifier = Modifier.testTag("hub_update_now_button")
                 ) {
@@ -767,115 +896,5 @@ private fun HeroQuickCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun ToolCategoryHeader(
-    category: ToolCategory,
-    count: Int
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = category.title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Text(
-                text = "$count ${if (count == 1) "tool" else "tools"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ToolCategoryRow(
-    category: ToolCategory,
-    rowItems: List<ToolEntry>,
-    columns: Int,
-    onOpenTool: (String) -> Unit
-) {
-    val accentBg = MaterialTheme.colorScheme.surfaceContainerLow
-    val accentTint = MaterialTheme.colorScheme.primary
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        rowItems.forEach { tool ->
-            ToolTileCard(
-                tool = tool,
-                badgeBg = accentBg,
-                badgeTint = accentTint,
-                onClick = { onOpenTool(tool.route) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        repeat(columns - rowItems.size) {
-            Spacer(modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun ToolTileCard(
-    tool: ToolEntry,
-    badgeBg: Color,
-    badgeTint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    LiquidGlassCard(
-        modifier = modifier
-            .heightIn(min = 108.dp)
-            .testTag("tool_card_${tool.route}"),
-        cornerRadius = 18.dp,
-        tone = GlassTone.Neutral,
-        contentPadding = PaddingValues(14.dp),
-        onClick = onClick
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = badgeBg
-        ) {
-            Icon(
-                imageVector = tool.icon,
-                contentDescription = null,
-                tint = badgeTint,
-                modifier = Modifier
-                    .padding(8.dp)
-                    .size(20.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = tool.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = tool.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }

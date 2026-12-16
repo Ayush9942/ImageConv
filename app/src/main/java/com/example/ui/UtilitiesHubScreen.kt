@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Code
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TextFields
@@ -46,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,15 +62,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.FeatureGroupCard
+import com.example.ui.components.FeatureGroupDetailBanner
+import com.example.ui.components.FeatureItemCard
+import com.example.ui.components.HubSectionHeader
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassIconButton
 import com.example.ui.glass.LiquidGlassTopBar
 
-private enum class UtilityGroup(val title: String) {
-    TEXT_CODE("Text & Developer"),
-    VISUAL_VECTOR("Visual & Vector"),
-    CAPTURE_INSPECT("Scan & Inspect")
+private enum class UtilityGroup(
+    val title: String,
+    val description: String,
+    val icon: ImageVector
+) {
+    TEXT_CODE(
+        title = "Text & Developer",
+        description = "OCR Text Extractor, Base64 Converter",
+        icon = Icons.Outlined.Code
+    ),
+    VISUAL_VECTOR(
+        title = "Color, Compare & Layout",
+        description = "Color Picker, Image Comparison, Contact Sheet, SVG Viewer",
+        icon = Icons.Outlined.Palette
+    ),
+    CAPTURE_INSPECT(
+        title = "Scan & Inspect",
+        description = "Document Scanner, EXIF & Metadata",
+        icon = Icons.Outlined.DocumentScanner
+    )
 }
 
 private data class UtilityToolItem(
@@ -145,21 +170,31 @@ private val UTILITY_TOOLS = listOf(
 )
 
 /**
- * Dedicated More Utilities hub tab housing OCR, Base64, Color Picker, Image Comparison,
- * Contact Sheet, SVG Viewer, Document Scanner, and EXIF inspection tools.
+ * Dedicated More Utilities hub tab grouping utilities into clickable Feature Groups
+ * so users can tap a group and jump directly to its specific features.
  */
 @Composable
 fun UtilitiesHubScreen(
     onOpenTool: (String) -> Unit,
     onOpenSettings: () -> Unit,
     hasAvailableUpdate: Boolean = false,
+    isActivePage: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedGroupName by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val filteredTools = remember(searchQuery) {
+    val selectedGroup = remember(selectedGroupName) {
+        UtilityGroup.entries.firstOrNull { it.name == selectedGroupName }
+    }
+
+    BackHandler(enabled = isActivePage && selectedGroup != null) {
+        selectedGroupName = null
+    }
+
+    val searchResults = remember(searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) UTILITY_TOOLS
+        if (q.isEmpty()) emptyList()
         else UTILITY_TOOLS.filter {
             it.title.lowercase().contains(q) ||
                 it.subtitle.lowercase().contains(q) ||
@@ -168,19 +203,16 @@ fun UtilitiesHubScreen(
         }
     }
 
+    val groupItems = remember(selectedGroup) {
+        if (selectedGroup == null) emptyList()
+        else UTILITY_TOOLS.filter { it.group == selectedGroup }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val columns = when {
-                maxWidth >= 900.dp -> 4
-                maxWidth >= 600.dp -> 3
-                else -> 2
-            }
-
-            val groupedRows = remember(filteredTools, columns) {
-                UtilityGroup.entries.mapNotNull { group ->
-                    val items = filteredTools.filter { it.group == group }
-                    if (items.isEmpty()) null else Triple(group, items.size, items.chunked(columns))
-                }
+            val isWide = maxWidth >= 600.dp
+            val groupRows = remember(isWide) {
+                UtilityGroup.entries.chunked(if (isWide) 2 else 1)
             }
 
             Box(
@@ -199,7 +231,7 @@ fun UtilitiesHubScreen(
                     // Search Bar
                     item(key = "util_search_bar", contentType = "search") {
                         LiquidGlassCard(
-                            cornerRadius = 22.dp,
+                            cornerRadius = 18.dp,
                             tone = GlassTone.Neutral,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -244,8 +276,81 @@ fun UtilitiesHubScreen(
                         }
                     }
 
-                    // Featured Hero Quick-Launch Cards
-                    if (searchQuery.isBlank()) {
+                    if (searchQuery.isNotBlank()) {
+                        if (searchResults.isEmpty()) {
+                            item(key = "util_empty_state", contentType = "empty") {
+                                LiquidGlassCard(
+                                    cornerRadius = 18.dp,
+                                    tone = GlassTone.Neutral,
+                                    contentPadding = PaddingValues(28.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "No matching utilities",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Try searching for OCR, Base64, Color, Compare, Contact Sheet, or SVG.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            item(key = "util_search_header", contentType = "section_header") {
+                                HubSectionHeader(
+                                    title = "Matching Utilities",
+                                    badgeText = "${searchResults.size} ${if (searchResults.size == 1) "tool" else "tools"}"
+                                )
+                            }
+                            items(
+                                items = searchResults,
+                                key = { "util_search_${it.route}" },
+                                contentType = { "feature_item" }
+                            ) { tool ->
+                                FeatureItemCard(
+                                    title = tool.title,
+                                    subtitle = "${tool.group.title} • ${tool.subtitle}",
+                                    icon = tool.icon,
+                                    testTag = "util_tool_card_${tool.route}",
+                                    onClick = { onOpenTool(tool.route) }
+                                )
+                            }
+                        }
+                    } else if (selectedGroup != null) {
+                        // Opened Utility Feature Group view
+                        item(key = "util_group_banner", contentType = "group_banner") {
+                            FeatureGroupDetailBanner(
+                                title = selectedGroup.title,
+                                description = selectedGroup.description,
+                                featureCount = groupItems.size,
+                                icon = selectedGroup.icon,
+                                backLabel = "All Utility groups",
+                                onBackToGroups = { selectedGroupName = null }
+                            )
+                        }
+                        items(
+                            items = groupItems,
+                            key = { "util_group_item_${it.route}" },
+                            contentType = { "feature_item" }
+                        ) { tool ->
+                            FeatureItemCard(
+                                title = tool.title,
+                                subtitle = tool.subtitle,
+                                icon = tool.icon,
+                                testTag = "util_tool_card_${tool.route}",
+                                onClick = { onOpenTool(tool.route) }
+                            )
+                        }
+                    } else {
+                        // Utilities Overview: Quick-Launch Hero Cards + Clickable Feature Groups
                         item(key = "util_hero_banner", contentType = "hero") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -275,50 +380,38 @@ fun UtilitiesHubScreen(
                                 )
                             }
                         }
-                    }
 
-                    if (groupedRows.isEmpty()) {
-                        item(key = "util_empty_state", contentType = "empty") {
-                            LiquidGlassCard(
-                                cornerRadius = 24.dp,
-                                tone = GlassTone.Neutral,
-                                contentPadding = PaddingValues(28.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        item(key = "util_groups_header", contentType = "section_header") {
+                            HubSectionHeader(
+                                title = "Utility Feature Groups",
+                                badgeText = "${UtilityGroup.entries.size} groups"
+                            )
+                        }
+
+                        itemsIndexed(
+                            items = groupRows,
+                            key = { idx, row -> "util_group_row_${row.first().name}_$idx" },
+                            contentType = { _, _ -> "group_row" }
+                        ) { _, rowGroups ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "No matching utilities",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Try searching for OCR, Base64, Color, Compare, Contact Sheet, or SVG.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                rowGroups.forEach { group ->
+                                    val count = UTILITY_TOOLS.count { it.group == group }
+                                    FeatureGroupCard(
+                                        title = group.title,
+                                        description = group.description,
+                                        featureCount = count,
+                                        icon = group.icon,
+                                        testTag = "util_group_card_${group.name.lowercase()}",
+                                        onClick = { selectedGroupName = group.name },
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
-                            }
-                        }
-                    } else {
-                        groupedRows.forEach { (group, count, rows) ->
-                            item(key = "util_header_${group.name}", contentType = "section_header") {
-                                UtilityGroupHeader(group = group, count = count)
-                            }
-                            itemsIndexed(
-                                items = rows,
-                                key = { idx, row -> "util_row_${group.name}_${row.first().route}_$idx" },
-                                contentType = { _, _ -> "util_tool_row" }
-                            ) { _, rowItems ->
-                                UtilityGroupRow(
-                                    group = group,
-                                    rowItems = rowItems,
-                                    columns = columns,
-                                    onOpenTool = onOpenTool
-                                )
+                                if (isWide && rowGroups.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -326,26 +419,41 @@ fun UtilitiesHubScreen(
             }
         }
 
-        // Top Bar with Settings button on the right
+        // Top Bar
         LiquidGlassTopBar(
-            title = "More Utilities",
-            subtitle = "OCR, Base64, color, compare & vector tools",
+            title = selectedGroup?.title ?: "More Utilities",
+            subtitle = if (selectedGroup != null) "Utilities • Tap a feature to open" else "OCR, Base64, color, compare & vector tools",
             backdrop = null,
             navigationIcon = {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                if (selectedGroup != null) {
+                    LiquidGlassIconButton(
+                        onClick = { selectedGroupName = null },
+                        backdrop = null,
+                        modifier = Modifier.testTag("util_group_top_back")
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.Widgets,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Utility groups",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Widgets,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             },
@@ -441,99 +549,5 @@ private fun UtilityHeroCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun UtilityGroupHeader(
-    group: UtilityGroup,
-    count: Int
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = group.title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Text(
-                text = "$count ${if (count == 1) "tool" else "tools"}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun UtilityGroupRow(
-    group: UtilityGroup,
-    rowItems: List<UtilityToolItem>,
-    columns: Int,
-    onOpenTool: (String) -> Unit
-) {
-    val accentBg = MaterialTheme.colorScheme.surfaceContainerLow
-    val accentTint = MaterialTheme.colorScheme.primary
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        rowItems.forEach { tool ->
-            LiquidGlassCard(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 108.dp)
-                    .testTag("util_tool_card_${tool.route}"),
-                cornerRadius = 18.dp,
-                tone = GlassTone.Neutral,
-                contentPadding = PaddingValues(14.dp),
-                onClick = { onOpenTool(tool.route) }
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = accentBg
-                ) {
-                    Icon(
-                        imageVector = tool.icon,
-                        contentDescription = null,
-                        tint = accentTint,
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = tool.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = tool.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        repeat(columns - rowItems.size) {
-            Spacer(modifier = Modifier.weight(1f))
-        }
     }
 }
