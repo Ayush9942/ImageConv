@@ -1,18 +1,19 @@
 # ImageConv
 
-**ImageConv v2.0** — *Image & PDF Utility Toolkit*  
+**ImageConv v2.2** — *Offline Image & PDF Utility Toolkit*  
 *Convert Images. Effortlessly.*
 
-**ImageConv** is a fast, 100% offline native Android toolkit built with Kotlin, Jetpack Compose, and Material 3. Starting from its signature Image Format Converter, ImageConv v2.0 expands into a complete 25-tool suite covering Image Tools, full PDF editing and management, a multi-page Document Scanner, on-device OCR, and handy media utilities—all running locally on your device without forced app storage folders or cloud uploads.
+**ImageConv** is a fast, 100% offline native Android toolkit built with Kotlin, Jetpack Compose, Material Design 3, and a sleek Liquid Glass interface. Starting from its signature Image Format Converter, ImageConv v2.2 delivers a complete **25-tool suite** spanning Image Tools, full PDF editing and organization, a multi-page Document Scanner, on-device OCR, and everyday developer/media utilities—all running locally on your device with zero cloud uploads or forced app storage folders.
 
 ## Table of Contents
 
+- [What's New in v2.2](#whats-new-in-v22)
 - [Main Navigation](#main-navigation)
 - [Toolkit Features (25 Offline Tools)](#toolkit-features-25-offline-tools)
 - [Supported Image Formats](#supported-image-formats)
 - [Technical Architecture](#technical-architecture)
 - [Requirements](#requirements)
-- [Download & Install APK (GitHub Actions)](#download--install-apk-github-actions)
+- [Download & Install APK (GitHub Actions & Releases)](#download--install-apk-github-actions--releases)
 - [Building with GitHub Actions](#building-with-github-actions)
 - [Building Locally with Gradle](#building-locally-with-gradle)
 - [Project Structure](#project-structure)
@@ -21,12 +22,22 @@
 - [Developer](#developer)
 - [License](#license)
 
+## What's New in v2.2
+
+- **Grouped Feature Hubs (`Images` • `PDF` • `Utilities`)**: Reorganized navigation into three swipeable hubs with grouped category cards and instant cross-app tool search.
+- **Full-Screen PDF Watermark Gesture Studio**: Open any PDF in an edge-to-edge gesture canvas with direct 1-finger drag positioning and 2-finger pinch-to-resize / twist-to-rotate controls, **16 bundled fonts**, custom PNG/SVG logo watermarks, full hex color picker, opacity tuning, tiling layouts, and single/range/all-page scopes.
+- **PDF Clickable Hyperlinks & In-PDF Font Detection**: Tap or resize link boxes anywhere on a PDF page, normalize `https://`, `mailto:`, and `tel:` targets, auto-detect fonts already embedded in the PDF, and apply matching typography cleanly.
+- **Developer Logs & Crash Diagnostics**: Built-in local log viewer and crash reporter in Settings with search, severity filters, clipboard copy, and `.txt` export—no ADB needed.
+- **In-App GitHub Releases Update Checker**: Optional release check against `Ayush9942/ImageConv` with direct links to official GitHub Releases and the developer Telegram Releases channel.
+
 ## Main Navigation
 
-ImageConv uses a clean two-section navigation structure with adaptive `NavigationBar` (phones) and `NavigationRail` (tablets/landscape):
+ImageConv uses a swipeable three-hub layout powered by a floating Liquid Glass navigation bar (`Images`, `PDF`, `Utilities`) plus a top-bar **Settings** screen:
 
-- **Tools**: Searchable hub organizing all Image Tools, the Document Scanner, PDF Tools, and More Utilities.
-- **Settings**: Appearance selector (System, Light, Dark), temporary working-cache cleanup, and the **About & Developer** section.
+- **Images**: Grouped cards for *Convert & Optimize*, *Edit & Metadata*, *Scan & Extract*, and *Quick PDF & Compare*, alongside instant search across all 25 tools and an inline update banner when a newer release is available.
+- **PDF**: Dedicated PDF workspace grouped into *Create & Convert*, *Organize Pages*, *Edit & Optimize*, and *Security & Info*.
+- **Utilities**: Quick-access groups for *Text & Developer*, *Color, Compare & Layout*, and *Scan & Inspect*.
+- **Settings**: Theme selector (System, Light, Dark), temporary working-cache cleanup, GitHub App Updates checker, **Developer Logs & Crash Reports**, and the **About & Developer** links.
 
 ## Toolkit Features (25 Offline Tools)
 
@@ -41,6 +52,11 @@ ImageConv uses a clean two-section navigation structure with adaptive `Navigatio
 - **Multi-Page Document Scanner**: Capture with your device camera or import photos, run automatic document edge detection, fine-tune all 4 corners manually, apply homography perspective correction, remove uneven shadows and whiten paper backgrounds, choose `Magic Color`, `B&W`, `Grayscale`, or `Original` filters, reorder/manage multiple pages, and export as a clean multi-page **PDF** or **JPG/PNG** images.
 
 ### PDF Tools (13)
+- **PDF Editor**: All-in-one interactive PDF studio featuring:
+  - **Text**: Tap-to-place custom text overlays and highlight annotations.
+  - **Links**: Add clickable URI/email/phone hotspots anywhere on a page, with auto-detected PDF fonts so link labels match the document's existing typeface.
+  - **Signatures**: Draw smooth hand-drawn signatures on a touch canvas and place them onto pages.
+  - **Watermark Studio**: Launch the full-screen gesture canvas to move, pinch-scale, and twist-rotate text or PNG/SVG logo watermarks with 16 bundled fonts, full hex colors, opacity, tiled grids, and custom page ranges.
 - **Image to PDF**: Combine one or multiple images into a single PDF with `Fit Image`, `A4`, or `Letter` page sizing and adjustable margins.
 - **PDF to Image**: Render PDF pages into crisp `JPG` or `PNG` images with custom scale/DPI.
 - **PDF Compressor**: Re-encode PDF pages at configurable quality and resolution presets to reduce file size.
@@ -50,7 +66,6 @@ ImageConv uses a clean two-section navigation structure with adaptive `Navigatio
 - **Remove Pages**: Select and remove unwanted pages cleanly.
 - **Reorder Pages**: Rearrange PDF page order interactively before saving.
 - **Rotate PDF Pages**: Rotate all pages or a specific page range by `90°`, `180°`, or `270°`.
-- **PDF Editor**: Tap-to-place custom text, add highlight annotations, draw hand-drawn signatures on a touch canvas, and stamp diagonal single-page or all-page watermarks.
 - **PDF Metadata Viewer**: Inspect page count, file size, PDF version, encryption status, title, author, subject, creator, producer, and timestamps.
 - **Page Numbering**: Stamp customizable page numbers (`1`, `1 / N`, `Page 1 of N`) in 5 header/footer positions.
 - **PDF Password Protection**: Encrypt PDFs with user and owner passwords using standard AES-128 PDF encryption.
@@ -77,15 +92,15 @@ ImageConv uses a clean two-section navigation structure with adaptive `Navigatio
 ## Technical Architecture
 
 - **Language**: Kotlin
-- **UI**: Jetpack Compose with Material Design 3
+- **UI**: Jetpack Compose with Material Design 3 + custom Liquid Glass design system (`ui/glass/`)
 - **Architecture**: MVVM + modular offline processing engines (`converter/`, `tools/image/`, `tools/pdf/`, `tools/scanner/`, `tools/utilities/`)
 - **Core Libraries**:
   - Android `BitmapFactory`, `ImageDecoder`, `Canvas`, `Matrix`, and `PdfRenderer`
   - `androidx.exifinterface` for EXIF metadata inspection and editing
-  - `PDFBox-Android` for offline PDF creation, merging, splitting, editing, page numbering, and encryption
+  - `PDFBox-Android` for offline PDF creation, merging, splitting, TrueType font embedding, clickable link annotations, watermarking, page numbering, and AES-128 encryption
   - On-device ML Kit Text Recognition (`com.google.mlkit:text-recognition`) for offline OCR
-  - `AndroidSVG` for native vector rendering and raster export
-  - Jetpack Navigation Compose (`NavHost`, adaptive `NavigationBar` / `NavigationRail`)
+  - `AndroidSVG` for native vector rendering, SVG watermark stamping, and raster export
+  - Jetpack Navigation Compose (`NavHost`, `HorizontalPager`)
 - **Export & Saving**: Preview before export, custom filenames, one-tap **Save to Gallery** (`MediaStore` on Android 10+), **Save File** to any user-chosen folder via Storage Access Framework (`CreateDocument`), **Open**, and **Share** (`FileProvider`). Original user files are never overwritten.
 
 ## Requirements
@@ -96,16 +111,15 @@ ImageConv uses a clean two-section navigation structure with adaptive `Navigatio
   - JDK 21 (Temurin or compatible distribution)
   - Android SDK with Build Tools and Platform matching `app/build.gradle.kts`
 
-## Download & Install APK (GitHub Actions)
+## Download & Install APK (GitHub Actions & Releases)
 
-1. Open this repository on GitHub and go to the **Actions** tab.
-2. Select the latest completed **Build Android APK** workflow run.
-3. Under **Artifacts**, download **ImageConv-release-apk** (R8-optimized, ~4 MB) or **ImageConv-debug-apk** and extract the APK.
-4. Transfer the APK to your Android device (Android 8.0+) and install it.
+1. Download the latest signed release APK from **GitHub Releases** or follow release announcements on the Telegram channel ([t.me/Ayuuu_Release](https://t.me/Ayuuu_Release)).
+2. Alternatively, open this repository on GitHub, go to the **Actions** tab, select the latest completed **Build Android APK** workflow run, and download **ImageConv-release-apk** or **ImageConv-debug-apk** under **Artifacts**.
+3. Transfer the APK to your Android device (Android 8.0+) and install it.
 
 ## Building with GitHub Actions
 
-The included workflow at `.github/workflows/android.yml` builds automatically on every push to `main` (and supports manual triggers via **Actions → Build Android APK → Run workflow**). It installs JDK 21, configures the Android SDK, generates signing keystores if absent, compiles both `./gradlew assembleDebug` and the R8-minified `./gradlew assembleRelease`, and uploads `app-release.apk` and `app-debug.apk` as downloadable artifacts. No secrets or API keys are required.
+The included workflow at `.github/workflows/android.yml` builds automatically on every push to `main` (and supports manual triggers via **Actions → Build Android APK → Run workflow**). It installs JDK 21, configures the Android SDK, generates signing keystores if absent, compiles both `./gradlew assembleDebug` and the R8-minified `./gradlew assembleRelease`, and uploads `app-release.apk` and `app-debug.apk` as downloadable artifacts.
 
 ## Building Locally with Gradle
 
@@ -163,23 +177,30 @@ The included workflow at `.github/workflows/android.yml` builds automatically on
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── java/com/example/
+│       │   │   ├── ImageConvApplication.kt
 │       │   │   ├── MainActivity.kt
-│       │   │   ├── converter/           # Format detector, BMP codec, v1.0 image converter
+│       │   │   ├── converter/           # Format detector, BMP codec, image converter
 │       │   │   ├── data/                # Format models, Gallery repository, ToolkitExportHelper
+│       │   │   ├── logging/             # AppLogger & local crash report storage
 │       │   │   ├── tools/
 │       │   │   │   ├── image/           # Compressor, Resizer, Editor, EXIF engine
-│       │   │   │   ├── pdf/             # 13-feature PDFBox + PdfRenderer engine
+│       │   │   │   ├── pdf/             # 13-feature PDFBox + PdfRenderer + font/link engine
 │       │   │   │   ├── scanner/         # Edge detection, perspective warp & shadow removal
 │       │   │   │   └── utilities/       # OCR, Base64, Color Picker, Contact Sheet, SVG engine
 │       │   │   ├── ui/
-│       │   │   │   ├── ToolsHubScreen.kt
+│       │   │   │   ├── ToolsHubScreen.kt        # Images hub & global tool search
+│       │   │   │   ├── PdfHubScreen.kt          # Grouped PDF workspace
+│       │   │   │   ├── UtilitiesHubScreen.kt    # Grouped Utilities workspace
 │       │   │   │   ├── PixelConvertScreen.kt
 │       │   │   │   ├── SettingsScreen.kt
-│       │   │   │   ├── components/      # Shared export cards & studio UI components
+│       │   │   │   ├── DeveloperLogsScreen.kt
+│       │   │   │   ├── components/      # Grouped hub cards, export cards & studio UI
+│       │   │   │   ├── glass/           # Liquid Glass backdrop, nav bar, cards & buttons
 │       │   │   │   ├── theme/           # Material 3 Light/Dark theme & bundled typography
-│       │   │   │   └── tools/           # All Image, PDF, Scanner, and Utility screens
+│       │   │   │   └── tools/           # All Image, PDF (incl. Watermark Studio & Links), Scanner & Utility screens
+│       │   │   ├── update/              # GitHub Releases AppUpdateChecker
 │       │   │   └── viewmodel/
-│       │   └── res/
+│       │   └── res/                     # Adaptive launcher icons, 16 watermark fonts & strings
 │       └── test/java/com/example/
 ├── gradle/
 │   ├── libs.versions.toml
@@ -209,6 +230,7 @@ The included workflow at `.github/workflows/android.yml` builds automatically on
 Developed by **Ayush Ranjan**
 
 - **Telegram**: [@ayush9942](https://t.me/ayush9942)
+- **App Releases Channel**: [t.me/Ayuuu_Release](https://t.me/Ayuuu_Release)
 - **GitHub**: [@ayush9942](https://github.com/ayush9942)
 
 ## License

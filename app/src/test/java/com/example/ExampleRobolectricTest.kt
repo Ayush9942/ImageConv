@@ -47,10 +47,14 @@ class ExampleRobolectricTest {
         assertEquals("ImageConv", context.getString(R.string.app_name))
         assertEquals("Image Format Converter", context.getString(R.string.app_subtitle))
         assertEquals("Convert Images. Effortlessly.", context.getString(R.string.app_tagline))
+        assertEquals("Images", context.getString(R.string.nav_images))
+        assertEquals("PDF", context.getString(R.string.nav_pdf))
+        assertEquals("Utilities", context.getString(R.string.nav_utilities))
         assertEquals("Tools", context.getString(R.string.nav_tools))
         assertEquals("Settings", context.getString(R.string.nav_settings))
         assertEquals("Developed by Ayush Ranjan", context.getString(R.string.developer_credit))
         assertEquals("@ayush9942", context.getString(R.string.developer_telegram_handle))
+        assertEquals("t.me/Ayuuu_Release", context.getString(R.string.developer_release_channel_handle))
         assertEquals("@ayush9942", context.getString(R.string.developer_github_handle))
     }
 

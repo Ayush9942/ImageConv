@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.pixelconvert.k7m2xp"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
-    versionName = "2.1"
+    versionCode = 4
+    versionName = "2.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -155,7 +155,7 @@ dependencies {
   implementation(libs.mlkit.text.recognition)
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidsvg)
-  implementation(libs.backdrop)
+  // implementation(libs.backdrop) // Unused at runtime; LiquidGlassComponents uses zero-overhead local surfaces
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

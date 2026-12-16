@@ -2,6 +2,7 @@ package com.example.ui.tools
 
 import android.graphics.Bitmap
 import android.net.Uri
+import java.util.Locale
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -978,10 +979,10 @@ fun ImageEditorScreen(onNavigateBack: () -> Unit) {
                                 LabeledSlider("Brightness", params.brightness, -100f..100f, "${params.brightness.roundToInt()}") {
                                     params = params.copy(brightness = it)
                                 }
-                                LabeledSlider("Contrast", params.contrast, 0.5f..2.0f, String.format("%.2fx", params.contrast)) {
+                                LabeledSlider("Contrast", params.contrast, 0.5f..2.0f, String.format(Locale.US, "%.2fx", params.contrast)) {
                                     params = params.copy(contrast = it)
                                 }
-                                LabeledSlider("Saturation", params.saturation, 0f..2.0f, String.format("%.2fx", params.saturation)) {
+                                LabeledSlider("Saturation", params.saturation, 0f..2.0f, String.format(Locale.US, "%.2fx", params.saturation)) {
                                     params = params.copy(saturation = it)
                                 }
                             }

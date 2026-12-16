@@ -65,7 +65,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.kyant.backdrop.Backdrop
+
+/**
+ * Zero-overhead backdrop token retained for API compatibility across tool screens.
+ */
+class Backdrop private constructor()
 
 /**
  * Retained for API compatibility across tool screens; unused in the clean plain-surface theme.

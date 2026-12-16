@@ -23,11 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.CallMerge
-import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Crop
@@ -483,7 +483,7 @@ fun MergePdfScreen(onNavigateBack: () -> Unit) {
 
     ToolScaffold("Merge PDF", "Combine multiple PDFs in order", onNavigateBack, snackbar) {
         ErrorBannerCard(message = error, onDismiss = { error = null })
-        ToolSectionCard(title = "PDF Queue (${files.size})", icon = Icons.Outlined.CallMerge) {
+        ToolSectionCard(title = "PDF Queue (${files.size})", icon = Icons.AutoMirrored.Outlined.CallMerge) {
             Button(
                 onClick = { multiPdfPicker.launch(arrayOf("application/pdf")) },
                 shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -572,7 +572,7 @@ fun SplitPdfScreen(onNavigateBack: () -> Unit) {
         PdfPickerSection(picked, preview) { pdfPicker.launch(arrayOf("application/pdf")) }
 
         picked?.let { pdf ->
-            ToolSectionCard(title = "Split Options", icon = Icons.Outlined.CallSplit) {
+            ToolSectionCard(title = "Split Options", icon = Icons.AutoMirrored.Outlined.CallSplit) {
                 OutlinedTextField(
                     value = rangeText, onValueChange = { rangeText = it },
                     label = { Text("Page range (e.g. 1-3, 5)") },

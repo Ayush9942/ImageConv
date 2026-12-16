@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -567,10 +568,10 @@ fun FittedImageCropBox(
     val primaryColor = MaterialTheme.colorScheme.primary
 
     var activeHandle by remember { mutableIntStateOf(-1) } // 0..3 corners, 4 = move box
-    var curL by remember(left) { mutableStateOf(left) }
-    var curT by remember(top) { mutableStateOf(top) }
-    var curR by remember(right) { mutableStateOf(right) }
-    var curB by remember(bottom) { mutableStateOf(bottom) }
+    var curL by remember(left) { mutableFloatStateOf(left) }
+    var curT by remember(top) { mutableFloatStateOf(top) }
+    var curR by remember(right) { mutableFloatStateOf(right) }
+    var curB by remember(bottom) { mutableFloatStateOf(bottom) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)

@@ -3,8 +3,8 @@ package com.example.update
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
+import androidx.core.net.toUri
 import com.example.BuildConfig
 import com.example.logging.AppLogger
 import org.json.JSONObject
@@ -184,7 +184,7 @@ object AppUpdateChecker {
     fun openGitHubDownloadPage(context: Context, url: String = GITHUB_LATEST_RELEASE_PAGE_URL): Boolean {
         return runCatching {
             val safeUrl = if (url.startsWith("https://github.com/")) url else GITHUB_LATEST_RELEASE_PAGE_URL
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, safeUrl.toUri()).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
             }
             context.startActivity(intent)

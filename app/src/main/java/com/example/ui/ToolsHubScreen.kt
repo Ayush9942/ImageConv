@@ -24,13 +24,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
+import androidx.compose.material.icons.automirrored.outlined.MergeType
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.outlined.AddToPhotos
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Colorize
@@ -43,10 +45,8 @@ import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MergeType
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
@@ -284,7 +284,7 @@ private val ALL_TOOLS = listOf(
         route = ROUTE_TOOL_PDF_MERGE,
         title = "Merge PDF",
         subtitle = "Combine multiple PDFs",
-        icon = Icons.Outlined.MergeType,
+        icon = Icons.AutoMirrored.Outlined.MergeType,
         homeGroup = null,
         searchSection = "PDF Tools",
         keywords = "merge join combine pdf files"
@@ -293,7 +293,7 @@ private val ALL_TOOLS = listOf(
         route = ROUTE_TOOL_PDF_SPLIT,
         title = "Split PDF",
         subtitle = "Extract page ranges",
-        icon = Icons.Outlined.CallSplit,
+        icon = Icons.AutoMirrored.Outlined.CallSplit,
         homeGroup = null,
         searchSection = "PDF Tools",
         keywords = "split extract pages range pdf"
@@ -329,7 +329,7 @@ private val ALL_TOOLS = listOf(
         route = ROUTE_TOOL_PDF_ROTATE,
         title = "Rotate PDF",
         subtitle = "Turn pages 90°/180°/270°",
-        icon = Icons.Outlined.RotateRight,
+        icon = Icons.AutoMirrored.Outlined.RotateRight,
         homeGroup = null,
         searchSection = "PDF Tools",
         keywords = "rotate turn orientation landscape portrait pdf"

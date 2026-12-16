@@ -66,10 +66,6 @@
 # ExifInterface
 -keep class androidx.exifinterface.media.ExifInterface { *; }
 
-# Kyant AndroidLiquidGlass (Backdrop)
--dontwarn com.kyant.backdrop.**
--dontwarn com.kyant.shapes.**
-
 # Preserve annotations, generics, inner classes, and readable crash stack traces
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

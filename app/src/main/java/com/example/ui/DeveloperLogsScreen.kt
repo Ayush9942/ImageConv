@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -128,6 +129,11 @@ fun DeveloperLogsScreen(
     }
 
     val copiedEntryText = stringResource(R.string.developer_logs_copied_entry)
+    val copiedAllText = pluralStringResource(
+        R.plurals.developer_logs_copied_all,
+        filteredLogs.size,
+        filteredLogs.size
+    )
     val copiedCrashText = stringResource(R.string.developer_logs_copied_crash)
     val exportedOkText = stringResource(R.string.developer_logs_exported_ok)
     val exportedFailText = stringResource(R.string.developer_logs_exported_failed)
@@ -255,9 +261,7 @@ fun DeveloperLogsScreen(
                                 )
                                 if (copyTextToClipboard(context, "ImageConv Logs", text)) {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.developer_logs_copied_all, chronological.size)
-                                        )
+                                        snackbarHostState.showSnackbar(copiedAllText)
                                     }
                                 }
                             },

@@ -883,6 +883,9 @@ object PdfToolkitEngine {
                 }
             }
 
+            // Cache embedded TTF fonts per document save so multiple links/watermarks reuse one stream
+            val fontCache = mutableMapOf<PdfWatermarkFont, PDFont>()
+
             // Clickable PDF Hyperlinks (visible label OR invisible hotspot area + PDAnnotationLink)
             if (spec.links.isNotEmpty() && doc.numberOfPages > 0) {
                 val detectedInDoc = inspectFontsFromDocument(doc, targetIdx)
@@ -912,7 +915,8 @@ object PdfToolkitEngine {
                                         page = pg,
                                         link = link,
                                         detectedInDoc = detectedInDoc,
-                                        rawText = visibleLabel
+                                        rawText = visibleLabel,
+                                        fontCache = fontCache
                                     )
                                     val finalText = drawableLabel.ifEmpty { visibleLabel }
                                     val textWidth = runCatching {
@@ -1000,8 +1004,30 @@ object PdfToolkitEngine {
                     }
                 }
 
-                val pdLogo = wmLogoBmp?.let { LosslessFactory.createFromImage(doc, it) }
-                val loadedFontPair = resolveWatermarkPdfFont(context, doc, spec.watermarkFont, spec.watermarkText)
+                val pdLogo = wmLogoBmp?.let { srcLogo ->
+                    val maxEdge = maxOf(srcLogo.width, srcLogo.height)
+                    if (maxEdge > 1024) {
+                        val s = 1024f / maxEdge.toFloat()
+                        val scaled = Bitmap.createScaledBitmap(
+                            srcLogo,
+                            (srcLogo.width * s).roundToInt().coerceAtLeast(1),
+                            (srcLogo.height * s).roundToInt().coerceAtLeast(1),
+                            true
+                        )
+                        try {
+                            LosslessFactory.createFromImage(doc, scaled)
+                        } finally {
+                            if (scaled !== srcLogo && !scaled.isRecycled) scaled.recycle()
+                        }
+                    } else {
+                        LosslessFactory.createFromImage(doc, srcLogo)
+                    }
+                }
+                val loadedFontPair = if (hasWmText) {
+                    resolveWatermarkPdfFont(context, doc, spec.watermarkFont, spec.watermarkText, fontCache)
+                } else {
+                    PDType1Font.HELVETICA_BOLD to ""
+                }
                 val wmFont: PDFont = loadedFontPair.first
                 val drawableWmText: String = loadedFontPair.second
                 val wmOpacity = spec.watermarkOpacity.coerceIn(0.05f, 1.0f)
@@ -1027,7 +1053,7 @@ object PdfToolkitEngine {
 
                     val logoDrawW: Float
                     val logoDrawH: Float
-                    if (pdLogo != null && wmLogoBmp != null) {
+                    if (pdLogo != null) {
                         val baseFrac = spec.watermarkLogoWidthFraction.coerceIn(0.06f, 0.85f)
                         val scaledFrac = if (spec.watermarkLayout == PdfWatermarkLayout.TILED) {
                             (baseFrac * 0.58f).coerceAtLeast(0.08f)
@@ -1436,10 +1462,11 @@ object PdfToolkitEngine {
         page: PDPage,
         link: PdfLinkOverlaySpec,
         detectedInDoc: List<DetectedPdfFontInfo>,
-        rawText: String
+        rawText: String,
+        fontCache: MutableMap<PdfWatermarkFont, PDFont>
     ): Pair<PDFont, String> {
         if (!link.usePdfFont) {
-            return resolveWatermarkPdfFont(context, doc, link.customFont, rawText)
+            return resolveWatermarkPdfFont(context, doc, link.customFont, rawText, fontCache)
         }
         val cleanText = rawText.replace('\n', ' ').replace('\r', ' ').trim()
         val targetInfo = detectedInDoc.firstOrNull { it.rawName == link.detectedPdfFontRawName }
@@ -1458,9 +1485,9 @@ object PdfToolkitEngine {
                     return pageFont to cleanText
                 }
             }
-            return resolveWatermarkPdfFont(context, doc, targetInfo.matchedFont, rawText)
+            return resolveWatermarkPdfFont(context, doc, targetInfo.matchedFont, rawText, fontCache)
         }
-        return resolveWatermarkPdfFont(context, doc, link.customFont, rawText)
+        return resolveWatermarkPdfFont(context, doc, link.customFont, rawText, fontCache)
     }
 
     fun normalizeLinkUri(rawUrl: String): String {
@@ -1481,18 +1508,22 @@ object PdfToolkitEngine {
         context: Context,
         doc: PDDocument,
         fontChoice: PdfWatermarkFont,
-        rawText: String
+        rawText: String,
+        fontCache: MutableMap<PdfWatermarkFont, PDFont>
     ): Pair<PDFont, String> {
         val cleanText = rawText.replace('\n', ' ').replace('\r', ' ').trim()
         val asciiFallback = sanitizePdfAscii(rawText)
         val resId = fontChoice.fontResId
-        if (resId != null && cleanText.isNotEmpty()) {
-            val loaded = runCatching {
-                context.resources.openRawResource(resId).use { stream ->
-                    PDType0Font.load(doc, stream)
-                }
-            }.getOrNull()
-            if (loaded != null) {
+        if (resId != null) {
+            val loaded = fontCache.getOrPut(fontChoice) {
+                runCatching {
+                    context.resources.openRawResource(resId).use { stream ->
+                        PDType0Font.load(doc, stream)
+                    }
+                }.getOrNull() ?: resolveFallbackType1Font(fontChoice)
+            }
+            if (loaded is PDType0Font) {
+                if (cleanText.isEmpty()) return loaded to ""
                 if (runCatching { loaded.getStringWidth(cleanText) }.isSuccess) {
                     return loaded to cleanText
                 }
@@ -1500,15 +1531,12 @@ object PdfToolkitEngine {
                     return loaded to asciiFallback
                 }
             }
-        } else if (resId != null) {
-            val loaded = runCatching {
-                context.resources.openRawResource(resId).use { stream ->
-                    PDType0Font.load(doc, stream)
-                }
-            }.getOrNull()
-            if (loaded != null) return loaded to ""
         }
-        val fallbackType1 = when (fontChoice) {
+        return resolveFallbackType1Font(fontChoice) to asciiFallback
+    }
+
+    private fun resolveFallbackType1Font(fontChoice: PdfWatermarkFont): PDFont {
+        return when (fontChoice) {
             PdfWatermarkFont.SANS_REGULAR, PdfWatermarkFont.PLUS_JAKARTA -> PDType1Font.HELVETICA
             PdfWatermarkFont.SERIF_BOLD, PdfWatermarkFont.PLAYFAIR, PdfWatermarkFont.CINZEL -> PDType1Font.TIMES_BOLD
             PdfWatermarkFont.LORA -> PDType1Font.TIMES_ROMAN
@@ -1517,7 +1545,6 @@ object PdfToolkitEngine {
             PdfWatermarkFont.DANCING_SCRIPT -> PDType1Font.TIMES_ITALIC
             else -> PDType1Font.HELVETICA_BOLD
         }
-        return fallbackType1 to asciiFallback
     }
 
     private fun sanitizePdfAscii(input: String): String {

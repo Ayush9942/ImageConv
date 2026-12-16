@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Colorize
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.TextSnippet
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -270,7 +271,7 @@ fun OcrExtractorScreen(onNavigateBack: () -> Unit) {
 
         if (extractedText.isNotBlank()) {
             val words = extractedText.trim().split("\\s+".toRegex()).count { it.isNotEmpty() }
-            ToolSectionCard(title = "Extracted Text", icon = Icons.Outlined.TextSnippet) {
+            ToolSectionCard(title = "Extracted Text", icon = Icons.AutoMirrored.Outlined.TextSnippet) {
                 Text(
                     text = "$words words  •  ${extractedText.length} characters",
                     style = MaterialTheme.typography.labelSmall,
@@ -369,7 +370,7 @@ fun Base64ConverterScreen(onNavigateBack: () -> Unit) {
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var showQuickEditor by remember { mutableStateOf(false) }
     var encodedText by remember { mutableStateOf("") }
-    var rawBytesSize by remember { mutableStateOf(0L) }
+    var rawBytesSize by remember { mutableLongStateOf(0L) }
     var encodedExport by remember { mutableStateOf<ExportableFile?>(null) }
 
     var base64Input by remember { mutableStateOf("") }
