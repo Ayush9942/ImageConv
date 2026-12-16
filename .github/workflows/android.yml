@@ -52,11 +52,24 @@ jobs:
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
-            python3 - <<'PY'
+          # Trim accidental whitespace/newlines from pasted GitHub Secrets and export clean values
+          CLEAN_ALIAS="$(printf '%s' "$RELEASE_KEY_ALIAS" | tr -d '\r\n' | xargs)"
+          CLEAN_STORE_PASS="$(printf '%s' "$STORE_PASSWORD" | tr -d '\r\n')"
+          CLEAN_KEY_PASS="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')"
+          if [ -z "$CLEAN_STORE_PASS" ]; then CLEAN_STORE_PASS="android"; fi
+          if [ -z "$CLEAN_KEY_PASS" ]; then CLEAN_KEY_PASS="$CLEAN_STORE_PASS"; fi
+          echo "STORE_PASSWORD=$CLEAN_STORE_PASS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$CLEAN_KEY_PASS" >> "$GITHUB_ENV"
+
+          if [ -z "${RELEASE_KEYSTORE_BASE64//[$'\t\r\n ']}" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 secret is missing. Refusing to generate a temporary keystore because temporary keys cause 'Package conflicts with an existing package' on every update. Add RELEASE_KEYSTORE_BASE64, RELEASE_KEY_ALIAS, STORE_PASSWORD, and KEY_PASSWORD in GitHub Repository Secrets."
+            exit 1
+          fi
+
+          python3 - <<'PY'
           import base64, os, re, sys
 
           raw = os.environ.get("RELEASE_KEYSTORE_BASE64", "")
@@ -77,12 +90,12 @@ jobs:
               sys.exit(1)
 
           if re.search(r"[^A-Za-z0-9+/=]", s):
-              print(f"::error::RELEASE_KEYSTORE_BASE64 contains invalid non-Base64 characters (length={len(s)}). Re-encode your .jks file with 'base64 -w 0 my-upload-key.jks' and paste the full output.")
+              print(f"::error::RELEASE_KEYSTORE_BASE64 contains invalid non-Base64 characters (length={len(s)}).")
               sys.exit(1)
 
           rem = len(s) % 4
           if rem == 1:
-              print(f"::error::RELEASE_KEYSTORE_BASE64 has invalid Base64 length ({len(s)} chars; likely truncated while copying). Re-copy the complete Base64 output.")
+              print(f"::error::RELEASE_KEYSTORE_BASE64 has invalid Base64 length ({len(s)} chars; likely truncated while copying).")
               sys.exit(1)
           elif rem > 0:
               s += "=" * (4 - rem)
@@ -95,7 +108,7 @@ jobs:
 
           # Verify JKS (0xFEEDFEED) or PKCS12 (ASN.1 SEQUENCE 0x30) magic header
           if len(data) < 64 or not (data.startswith(b"\xfe\xed\xfe\xed") or data[0:1] == b"\x30"):
-              print(f"::error::Decoded RELEASE_KEYSTORE_BASE64 ({len(data)} bytes) is not a valid JKS/PKCS12 keystore. Make sure you Base64-encoded the .jks file itself, not its path or password.")
+              print(f"::error::Decoded RELEASE_KEYSTORE_BASE64 ({len(data)} bytes) is not a valid JKS/PKCS12 keystore.")
               sys.exit(1)
 
           with open("my-upload-key.jks", "wb") as f:
@@ -103,33 +116,22 @@ jobs:
           print(f"Restored permanent release keystore ({len(data)} bytes) from RELEASE_KEYSTORE_BASE64.")
           PY
 
-            if [ -n "$RELEASE_KEY_ALIAS" ] && ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
-              echo "Remapping configured RELEASE_KEY_ALIAS to 'upload' for Gradle..."
-              keytool -changealias \
-                -keystore my-upload-key.jks \
-                -storepass "$STORE_PASSWORD" \
-                -alias "$RELEASE_KEY_ALIAS" \
-                -destalias upload \
-                -keypass "$KEY_PASSWORD"
-            fi
-
-            if ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
-              echo "::error::Could not access alias 'upload' in my-upload-key.jks. Verify STORE_PASSWORD and ensure your key alias is 'upload' (or matches RELEASE_KEY_ALIAS)."
-              exit 1
-            fi
-            echo "Verified permanent release keystore and 'upload' key alias."
-          elif [ ! -f my-upload-key.jks ]; then
-            echo "::warning::RELEASE_KEYSTORE_BASE64 secret is not set. Generating a temporary key (future updates will conflict until you add the secret)."
-            keytool -genkeypair -v \
+          if [ -n "$CLEAN_ALIAS" ] && ! keytool -list -keystore my-upload-key.jks -storepass "$CLEAN_STORE_PASS" -alias upload > /dev/null 2>&1; then
+            echo "Remapping configured RELEASE_KEY_ALIAS ('$CLEAN_ALIAS') to 'upload' for Gradle..."
+            keytool -changealias \
               -keystore my-upload-key.jks \
-              -storepass android \
-              -alias upload \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=ImageConv Release,O=ImageConv,C=US"
+              -storepass "$CLEAN_STORE_PASS" \
+              -alias "$CLEAN_ALIAS" \
+              -destalias upload \
+              -keypass "$CLEAN_KEY_PASS"
           fi
+
+          if ! keytool -list -keystore my-upload-key.jks -storepass "$CLEAN_STORE_PASS" -alias upload > /dev/null 2>&1; then
+            echo "::error::Could not access alias 'upload' in my-upload-key.jks. Verify STORE_PASSWORD, KEY_PASSWORD, and RELEASE_KEY_ALIAS."
+            exit 1
+          fi
+          echo "Verified permanent release keystore. Certificate fingerprint:"
+          keytool -list -v -keystore my-upload-key.jks -storepass "$CLEAN_STORE_PASS" -alias upload | grep -E "Alias name:|Valid from:|SHA256:"
 
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x ./gradlew
@@ -156,14 +158,12 @@ jobs:
               print("No duplicate .png/.webp resources found.")
           PY
 
-      - name: Assemble Debug APK
+      - name: Assemble Debug APK (CI check)
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Assemble Optimized Release APK (R8 + Resource Shrinking)
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
         run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload Optimized Release APK artifact
@@ -171,13 +171,5 @@ jobs:
         with:
           name: ImageConv-release-apk
           path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ImageConv-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
