@@ -83,6 +83,8 @@
     <string name="developer_credit">Developed by Ayush Ranjan</string>
     <string name="developer_telegram_label">Telegram</string>
     <string name="developer_telegram_handle">@ayush9942</string>
+    <string name="developer_release_channel_label">App Releases Channel</string>
+    <string name="developer_release_channel_handle">t.me/Ayuuu_Release</string>
     <string name="developer_github_label">GitHub</string>
     <string name="developer_github_handle">@ayush9942</string>
     <string name="unable_to_open_link">Unable to open link. No compatible app or browser found.</string>

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Person
@@ -85,6 +86,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val DEVELOPER_TELEGRAM_URL = "https://t.me/ayush9942"
+private const val DEVELOPER_RELEASES_CHANNEL_URL = "https://t.me/Ayuuu_Release"
 private const val DEVELOPER_GITHUB_URL = "https://github.com/ayush9942"
 
 @Composable
@@ -170,6 +172,7 @@ fun SettingsScreen(
                 AboutAndDeveloperCard(
                     versionName = installedVersion,
                     onTelegramClick = { handleOpenExternalLink(DEVELOPER_TELEGRAM_URL) },
+                    onReleasesChannelClick = { handleOpenExternalLink(DEVELOPER_RELEASES_CHANNEL_URL) },
                     onGitHubClick = { handleOpenExternalLink(DEVELOPER_GITHUB_URL) }
                 )
             }
@@ -639,6 +642,7 @@ private fun AppUpdatesCard(
 private fun AboutAndDeveloperCard(
     versionName: String,
     onTelegramClick: () -> Unit,
+    onReleasesChannelClick: () -> Unit,
     onGitHubClick: () -> Unit
 ) {
     LiquidGlassCard(
@@ -756,6 +760,14 @@ private fun AboutAndDeveloperCard(
                     handle = stringResource(R.string.developer_telegram_handle),
                     onClick = onTelegramClick,
                     modifier = Modifier.testTag("developer_telegram_button")
+                )
+
+                DeveloperContactRow(
+                    icon = Icons.Rounded.Campaign,
+                    title = stringResource(R.string.developer_release_channel_label),
+                    handle = stringResource(R.string.developer_release_channel_handle),
+                    onClick = onReleasesChannelClick,
+                    modifier = Modifier.testTag("developer_release_channel_button")
                 )
 
                 DeveloperContactRow(
