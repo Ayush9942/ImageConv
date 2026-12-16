@@ -134,6 +134,28 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x ./gradlew
 
+      - name: Remove stale duplicate .webp resource files when .png exists
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          res_root = Path("app/src/main/res")
+          removed = []
+          for folder in sorted(res_root.iterdir()):
+              if not folder.is_dir():
+                  continue
+              if not (folder.name.startswith("drawable") or folder.name.startswith("mipmap")):
+                  continue
+              png_stems = {p.stem for p in folder.glob("*.png")}
+              for webp in folder.glob("*.webp"):
+                  if webp.stem in png_stems:
+                      webp.unlink()
+                      removed.append(str(webp))
+          if removed:
+              print("Removed duplicate .webp resources superseded by .png:", ", ".join(removed))
+          else:
+              print("No duplicate .png/.webp resources found.")
+          PY
+
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
