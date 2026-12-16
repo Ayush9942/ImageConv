@@ -635,7 +635,8 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             currentPageNumber = currentPage + 1,
                             pageCount = pageCount,
                             customFileName = customName,
-                            onCustomFileNameChange = { customName = it }
+                            onCustomFileNameChange = { customName = it },
+                            onOpenFullScreenStudio = { fullScreenPage = true }
                         )
                     }
                 }
@@ -658,8 +659,25 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
         UnifiedExportCard(results, snackbar)
     }
 
-    // ── FULL-SCREEN PDF PAGE VIEWER & TEXT POSITIONER ─────────────────────────────
-    if (fullScreenPage && pageBitmap != null) {
+    // ── FULL-SCREEN WATERMARK GESTURE STUDIO OR PDF PAGE VIEWER ─────────────────
+    val currentBmp = pageBitmap
+    if (fullScreenPage && currentBmp != null && activeTab == PdfEditTab.WATERMARK) {
+        FullScreenPdfWatermarkStudio(
+            pageBitmap = currentBmp,
+            currentPage = currentPage,
+            pageCount = pageCount,
+            onPreviousPage = { if (currentPage > 0) currentPage-- },
+            onNextPage = { if (currentPage < pageCount - 1) currentPage++ },
+            state = watermarkState,
+            onStateChange = { watermarkState = it },
+            processing = processing,
+            onSavePdf = {
+                applyAndSavePdf()
+                fullScreenPage = false
+            },
+            onDismiss = { fullScreenPage = false }
+        )
+    } else if (fullScreenPage && currentBmp != null) {
         Dialog(
             onDismissRequest = { fullScreenPage = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)

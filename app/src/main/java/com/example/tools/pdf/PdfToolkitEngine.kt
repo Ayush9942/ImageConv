@@ -12,6 +12,7 @@ import com.example.data.ImageStorageRepository
 import com.example.data.OutputFormat
 import com.example.data.ToolkitExportHelper
 import com.example.logging.AppLogger
+import com.example.R
 import com.example.tools.image.ImageToolkitEngine
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -22,6 +23,8 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.font.PDFont
+import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
@@ -71,11 +74,27 @@ data class PdfMetadataInfo(
     val modificationDate: String
 )
 
-enum class PdfWatermarkFont(val label: String) {
-    SANS_BOLD("Bold Sans"),
-    SANS_REGULAR("Clean Sans"),
-    SERIF_BOLD("Classic Serif"),
-    MONO_BOLD("Monospace")
+enum class PdfWatermarkFont(
+    val label: String,
+    val category: String,
+    val fontResId: Int? = null
+) {
+    SANS_BOLD("Bold Sans", "Classic", null),
+    SANS_REGULAR("Clean Sans", "Classic", null),
+    SERIF_BOLD("Classic Serif", "Serif", null),
+    MONO_BOLD("Courier Mono", "Mono", null),
+    MONTSERRAT("Montserrat", "Geometric", R.font.montserrat),
+    PLUS_JAKARTA("Jakarta Sans", "Modern", R.font.plus_jakarta_sans),
+    SPACE_GROTESK("Space Grotesk", "Display", R.font.space_grotesk),
+    OSWALD("Oswald Stamp", "Stamp", R.font.oswald),
+    BEBAS_NEUE("Bebas Caps", "Stamp", R.font.bebas_neue),
+    PLAYFAIR("Playfair", "Editorial", R.font.playfair_display),
+    CINZEL("Cinzel Engraved", "Editorial", R.font.cinzel),
+    LORA("Lora Serif", "Serif", R.font.lora),
+    PACIFICO("Pacifico Brush", "Script", R.font.pacifico),
+    DANCING_SCRIPT("Dancing Script", "Script", R.font.dancing_script),
+    CAVEAT("Caveat Marker", "Handwritten", R.font.caveat),
+    JETBRAINS_MONO("JetBrains Mono", "Mono", R.font.jetbrains_mono)
 }
 
 enum class PdfWatermarkLayout(val label: String) {
@@ -837,7 +856,6 @@ object PdfToolkitEngine {
             val hasWmText = spec.watermarkText.isNotBlank()
             val wmLogoBmp = spec.watermarkLogoBitmap?.takeIf { !it.isRecycled }
             if (hasWmText || wmLogoBmp != null) {
-                val wm = sanitizePdfAscii(spec.watermarkText)
                 val targetPages: List<Int> = when (spec.watermarkPageScope) {
                     PdfWatermarkPageScope.ALL_PAGES -> {
                         if (spec.watermarkAllPages) (0 until doc.numberOfPages).toList() else listOf(targetIdx)
@@ -853,12 +871,9 @@ object PdfToolkitEngine {
                 }
 
                 val pdLogo = wmLogoBmp?.let { LosslessFactory.createFromImage(doc, it) }
-                val wmFont = when (spec.watermarkFont) {
-                    PdfWatermarkFont.SANS_BOLD -> PDType1Font.HELVETICA_BOLD
-                    PdfWatermarkFont.SANS_REGULAR -> PDType1Font.HELVETICA
-                    PdfWatermarkFont.SERIF_BOLD -> PDType1Font.TIMES_BOLD
-                    PdfWatermarkFont.MONO_BOLD -> PDType1Font.COURIER_BOLD
-                }
+                val loadedFontPair = resolveWatermarkPdfFont(context, doc, spec.watermarkFont, spec.watermarkText)
+                val wmFont: PDFont = loadedFontPair.first
+                val drawableWmText: String = loadedFontPair.second
                 val wmOpacity = spec.watermarkOpacity.coerceIn(0.05f, 1.0f)
                 val wmRed = spec.watermarkColorRgb.first.coerceIn(0, 255)
                 val wmGreen = spec.watermarkColorRgb.second.coerceIn(0, 255)
@@ -878,12 +893,12 @@ object PdfToolkitEngine {
                     val pageWidth = box.width.coerceAtLeast(1f)
                     val pageHeight = box.height.coerceAtLeast(1f)
                     val fontScale = (min(pageWidth, pageHeight) / 595f).coerceIn(0.55f, 2.2f)
-                    val effectiveFontSize = (spec.watermarkFontSizePt * fontScale).coerceIn(8f, 140f)
+                    val effectiveFontSize = (spec.watermarkFontSizePt * fontScale).coerceIn(8f, 180f)
 
                     val logoDrawW: Float
                     val logoDrawH: Float
                     if (pdLogo != null && wmLogoBmp != null) {
-                        val baseFrac = spec.watermarkLogoWidthFraction.coerceIn(0.06f, 0.80f)
+                        val baseFrac = spec.watermarkLogoWidthFraction.coerceIn(0.06f, 0.85f)
                         val scaledFrac = if (spec.watermarkLayout == PdfWatermarkLayout.TILED) {
                             (baseFrac * 0.58f).coerceAtLeast(0.08f)
                         } else {
@@ -891,7 +906,7 @@ object PdfToolkitEngine {
                         }
                         logoDrawW = pageWidth * scaledFrac
                         val aspect = wmLogoBmp.height.toFloat() / wmLogoBmp.width.coerceAtLeast(1).toFloat()
-                        logoDrawH = (logoDrawW * aspect).coerceAtMost(pageHeight * 0.75f)
+                        logoDrawH = (logoDrawW * aspect).coerceAtMost(pageHeight * 0.78f)
                     } else {
                         logoDrawW = 0f
                         logoDrawH = 0f
@@ -929,17 +944,18 @@ object PdfToolkitEngine {
                         cs.setNonStrokingColor(wmRed, wmGreen, wmBlue)
 
                         val tileTextSize = if (spec.watermarkLayout == PdfWatermarkLayout.TILED) {
-                            (effectiveFontSize * 0.62f).coerceIn(8f, 90f)
+                            (effectiveFontSize * 0.62f).coerceIn(8f, 110f)
                         } else {
                             effectiveFontSize
                         }
-                        val tileTextWidth = if (hasWmText && wm.isNotEmpty()) {
-                            wmFont.getStringWidth(wm) / 1000f * tileTextSize
+                        val tileTextWidth = if (hasWmText && drawableWmText.isNotEmpty()) {
+                            runCatching { wmFont.getStringWidth(drawableWmText) / 1000f * tileTextSize }
+                                .getOrDefault(drawableWmText.length * tileTextSize * 0.55f)
                         } else {
                             0f
                         }
                         val tileTextHeight = tileTextSize * 0.72f
-                        val gap = if (pdLogo != null && hasWmText && wm.isNotEmpty()) {
+                        val gap = if (pdLogo != null && hasWmText && drawableWmText.isNotEmpty()) {
                             (tileTextSize * 0.45f).coerceIn(6f, 22f)
                         } else {
                             0f
@@ -947,7 +963,7 @@ object PdfToolkitEngine {
 
                         centers.forEach { (cx, cy) ->
                             // Local Y-up offsets so combined Logo + Text stay locked together at any angle
-                            val logoLocalY = if (hasWmText && wm.isNotEmpty()) (gap + tileTextHeight) * 0.5f else 0f
+                            val logoLocalY = if (hasWmText && drawableWmText.isNotEmpty()) (gap + tileTextHeight) * 0.5f else 0f
                             val textLocalY = if (pdLogo != null) -(gap + logoDrawH) * 0.5f else 0f
 
                             if (pdLogo != null && logoDrawW > 0f && logoDrawH > 0f) {
@@ -963,7 +979,7 @@ object PdfToolkitEngine {
                                 cs.restoreGraphicsState()
                             }
 
-                            if (hasWmText && wm.isNotEmpty()) {
+                            if (hasWmText && drawableWmText.isNotEmpty()) {
                                 val textCx = cx - textLocalY * sinR
                                 val textCy = cy + textLocalY * cosR
                                 val halfW = tileTextWidth * 0.5f
@@ -973,7 +989,7 @@ object PdfToolkitEngine {
                                 cs.beginText()
                                 cs.setFont(wmFont, tileTextSize)
                                 cs.setTextMatrix(Matrix.getRotateInstance(rad, txtTx, txtTy))
-                                cs.showText(wm)
+                                cs.showText(drawableWmText)
                                 cs.endText()
                             }
                         }
@@ -1170,6 +1186,49 @@ object PdfToolkitEngine {
             }
         }
         return result.distinct()
+    }
+
+    private fun resolveWatermarkPdfFont(
+        context: Context,
+        doc: PDDocument,
+        fontChoice: PdfWatermarkFont,
+        rawText: String
+    ): Pair<PDFont, String> {
+        val cleanText = rawText.replace('\n', ' ').replace('\r', ' ').trim()
+        val asciiFallback = sanitizePdfAscii(rawText)
+        val resId = fontChoice.fontResId
+        if (resId != null && cleanText.isNotEmpty()) {
+            val loaded = runCatching {
+                context.resources.openRawResource(resId).use { stream ->
+                    PDType0Font.load(doc, stream)
+                }
+            }.getOrNull()
+            if (loaded != null) {
+                if (runCatching { loaded.getStringWidth(cleanText) }.isSuccess) {
+                    return loaded to cleanText
+                }
+                if (asciiFallback.isNotEmpty() && runCatching { loaded.getStringWidth(asciiFallback) }.isSuccess) {
+                    return loaded to asciiFallback
+                }
+            }
+        } else if (resId != null) {
+            val loaded = runCatching {
+                context.resources.openRawResource(resId).use { stream ->
+                    PDType0Font.load(doc, stream)
+                }
+            }.getOrNull()
+            if (loaded != null) return loaded to ""
+        }
+        val fallbackType1 = when (fontChoice) {
+            PdfWatermarkFont.SANS_REGULAR, PdfWatermarkFont.PLUS_JAKARTA -> PDType1Font.HELVETICA
+            PdfWatermarkFont.SERIF_BOLD, PdfWatermarkFont.PLAYFAIR, PdfWatermarkFont.CINZEL -> PDType1Font.TIMES_BOLD
+            PdfWatermarkFont.LORA -> PDType1Font.TIMES_ROMAN
+            PdfWatermarkFont.MONO_BOLD, PdfWatermarkFont.JETBRAINS_MONO -> PDType1Font.COURIER_BOLD
+            PdfWatermarkFont.PACIFICO, PdfWatermarkFont.CAVEAT -> PDType1Font.HELVETICA_OBLIQUE
+            PdfWatermarkFont.DANCING_SCRIPT -> PDType1Font.TIMES_ITALIC
+            else -> PDType1Font.HELVETICA_BOLD
+        }
+        return fallbackType1 to asciiFallback
     }
 
     private fun sanitizePdfAscii(input: String): String {

@@ -38,13 +38,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RotateRight
-import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
@@ -80,8 +81,11 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
 import com.caverock.androidsvg.SVG
 import com.example.data.ToolkitExportHelper
 import com.example.tools.image.ImageToolkitEngine
@@ -89,7 +93,6 @@ import com.example.tools.pdf.PdfWatermarkFont
 import com.example.tools.pdf.PdfWatermarkLayout
 import com.example.tools.pdf.PdfWatermarkPageScope
 import com.example.ui.components.ToolSectionCard
-import com.example.ui.components.WrapRow
 import com.example.ui.glass.GlassTone
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
@@ -98,6 +101,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -136,15 +141,18 @@ data class PdfWatermarkEditorState(
         get() = effectiveText.isNotBlank() || effectiveLogo != null
 }
 
-private val WATERMARK_PRESET_TEXTS = listOf(
+internal val WATERMARK_PRESET_TEXTS = listOf(
     "CONFIDENTIAL",
     "DRAFT",
     "APPROVED",
     "DO NOT COPY",
-    "SAMPLE"
+    "SAMPLE",
+    "PRIVATE",
+    "ORIGINAL",
+    "COPYRIGHT"
 )
 
-private val WATERMARK_PRESET_COLORS: List<Pair<String, Triple<Int, Int, Int>>> = listOf(
+internal val WATERMARK_PRESET_COLORS: List<Pair<String, Triple<Int, Int, Int>>> = listOf(
     "Slate" to Triple(71, 85, 105),
     "Black" to Triple(17, 24, 39),
     "Blue" to Triple(37, 99, 235),
@@ -155,7 +163,7 @@ private val WATERMARK_PRESET_COLORS: List<Pair<String, Triple<Int, Int, Int>>> =
     "White" to Triple(255, 255, 255)
 )
 
-private val POSITION_PRESETS: List<Triple<String, Float, Float>> = listOf(
+internal val POSITION_PRESETS: List<Triple<String, Float, Float>> = listOf(
     Triple("TL", 0.18f, 0.14f),
     Triple("TC", 0.50f, 0.14f),
     Triple("TR", 0.82f, 0.14f),
@@ -166,6 +174,33 @@ private val POSITION_PRESETS: List<Triple<String, Float, Float>> = listOf(
     Triple("BC", 0.50f, 0.86f),
     Triple("BR", 0.82f, 0.86f)
 )
+
+internal fun resolveWatermarkTypeface(context: Context, font: PdfWatermarkFont): Typeface {
+    val resId = font.fontResId
+    if (resId != null) {
+        runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull()?.let { return it }
+    }
+    return when (font) {
+        PdfWatermarkFont.SANS_BOLD -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        PdfWatermarkFont.SANS_REGULAR -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        PdfWatermarkFont.SERIF_BOLD -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        PdfWatermarkFont.MONO_BOLD -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        else -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+}
+
+internal fun watermarkComposeFontFamily(font: PdfWatermarkFont): FontFamily {
+    val resId = font.fontResId
+    if (resId != null) {
+        return FontFamily(Font(resId))
+    }
+    return when (font) {
+        PdfWatermarkFont.SANS_BOLD, PdfWatermarkFont.SANS_REGULAR -> FontFamily.SansSerif
+        PdfWatermarkFont.SERIF_BOLD -> FontFamily.Serif
+        PdfWatermarkFont.MONO_BOLD -> FontFamily.Monospace
+        else -> FontFamily.SansSerif
+    }
+}
 
 /**
  * Computes the fitted PDF page rectangle inside a `ContentScale.Fit` preview Box so
@@ -239,22 +274,17 @@ fun PdfWatermarkPreviewOverlay(
     pageBitmapWidth: Int,
     pageBitmapHeight: Int,
     showTargetHandle: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSelectionBox: Boolean = false
 ) {
     if (!state.hasActiveWatermark) return
 
+    val context = LocalContext.current
     val activeText = state.effectiveText.trim()
     val activeLogo = state.effectiveLogo
     val alphaByte = (state.opacity.coerceIn(0.05f, 1.0f) * 255f).roundToInt().coerceIn(12, 255)
     val (r, g, b) = state.colorRgb
-    val typeface = remember(state.font) {
-        when (state.font) {
-            PdfWatermarkFont.SANS_BOLD -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            PdfWatermarkFont.SANS_REGULAR -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            PdfWatermarkFont.SERIF_BOLD -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            PdfWatermarkFont.MONO_BOLD -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-    }
+    val typeface = remember(state.font) { resolveWatermarkTypeface(context, state.font) }
 
     val textPaint = remember {
         AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
@@ -264,6 +294,25 @@ fun PdfWatermarkPreviewOverlay(
     val imgPaint = remember {
         AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
     }
+    val framePaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            color = AndroidColor.argb(230, 59, 130, 246)
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(12f, 8f), 0f)
+        }
+    }
+    val handleFillPaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.FILL
+            color = AndroidColor.WHITE
+        }
+    }
+    val handleStrokePaint = remember {
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            color = AndroidColor.rgb(37, 99, 235)
+        }
+    }
 
     Canvas(modifier = modifier) {
         val bounds = computeFittedPageBounds(size.width, size.height, pageBitmapWidth, pageBitmapHeight)
@@ -271,7 +320,7 @@ fun PdfWatermarkPreviewOverlay(
         val pageH = bounds.height().coerceAtLeast(1f)
 
         val previewScale = min(pageW, pageH) / 595f
-        val baseTextPx = (state.fontSizePt * previewScale).coerceIn(6f, pageW * 0.45f)
+        val baseTextPx = (state.fontSizePt * previewScale).coerceIn(6f, pageW * 0.55f)
         val effectiveTextPx = if (state.layout == PdfWatermarkLayout.TILED) {
             baseTextPx * 0.62f
         } else {
@@ -282,11 +331,13 @@ fun PdfWatermarkPreviewOverlay(
         textPaint.typeface = typeface
         textPaint.textSize = effectiveTextPx
         imgPaint.alpha = alphaByte
+        framePaint.strokeWidth = 1.6.dp.toPx()
+        handleStrokePaint.strokeWidth = 2.dp.toPx()
 
         val logoW: Float
         val logoH: Float
         if (activeLogo != null) {
-            val baseFrac = state.logoWidthFraction.coerceIn(0.06f, 0.80f)
+            val baseFrac = state.logoWidthFraction.coerceIn(0.06f, 0.85f)
             val scaledFrac = if (state.layout == PdfWatermarkLayout.TILED) {
                 (baseFrac * 0.58f).coerceAtLeast(0.08f)
             } else {
@@ -294,7 +345,7 @@ fun PdfWatermarkPreviewOverlay(
             }
             logoW = pageW * scaledFrac
             val aspect = activeLogo.height.toFloat() / activeLogo.width.coerceAtLeast(1).toFloat()
-            logoH = (logoW * aspect).coerceAtMost(pageH * 0.75f)
+            logoH = (logoW * aspect).coerceAtMost(pageH * 0.78f)
         } else {
             logoW = 0f
             logoH = 0f
@@ -327,7 +378,8 @@ fun PdfWatermarkPreviewOverlay(
         }
         val textMetrics = textPaint.fontMetrics
         val textCenterOffsetY = -(textMetrics.ascent + textMetrics.descent) * 0.5f
-        val textVisualH = (textMetrics.descent - textMetrics.ascent) * 0.75f
+        val textVisualH = if (activeText.isNotEmpty()) (textMetrics.descent - textMetrics.ascent) * 0.78f else 0f
+        val textVisualW = if (activeText.isNotEmpty()) textPaint.measureText(activeText) else 0f
 
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
@@ -357,36 +409,79 @@ fun PdfWatermarkPreviewOverlay(
                     nc.drawText(activeText, 0f, textCenterY + textCenterOffsetY, textPaint)
                 }
 
+                if (showSelectionBox && state.layout == PdfWatermarkLayout.SINGLE) {
+                    val boxW = max(logoW, textVisualW).coerceAtLeast(24.dp.toPx()) + 16.dp.toPx()
+                    val topY = if (activeLogo != null) logoCenterY - logoH * 0.5f else textCenterY - textVisualH * 0.5f
+                    val botY = if (activeText.isNotEmpty()) textCenterY + textVisualH * 0.5f else logoCenterY + logoH * 0.5f
+                    val pad = 8.dp.toPx()
+                    val selRect = RectF(-boxW * 0.5f, topY - pad, boxW * 0.5f, botY + pad)
+                    nc.drawRoundRect(selRect, 8.dp.toPx(), 8.dp.toPx(), framePaint)
+
+                    val handleR = 4.5.dp.toPx()
+                    val corners = listOf(
+                        selRect.left to selRect.top,
+                        selRect.right to selRect.top,
+                        selRect.left to selRect.bottom,
+                        selRect.right to selRect.bottom
+                    )
+                    corners.forEach { (hx, hy) ->
+                        nc.drawCircle(hx, hy, handleR, handleFillPaint)
+                        nc.drawCircle(hx, hy, handleR, handleStrokePaint)
+                    }
+                }
+
                 nc.restore()
             }
             nc.restore()
         }
 
-        // Subtle interactive anchor reticle when in Single mode on Watermark tab
-        if (showTargetHandle && state.layout == PdfWatermarkLayout.SINGLE) {
+        // Subtle alignment guide lines when snapped near center (50%) in Single mode
+        if ((showTargetHandle || showSelectionBox) && state.layout == PdfWatermarkLayout.SINGLE) {
             val cx = bounds.left + state.normX.coerceIn(0.04f, 0.96f) * pageW
             val cy = bounds.top + state.normY.coerceIn(0.04f, 0.96f) * pageH
-            drawCircle(
-                color = Color(0xFF2563EB).copy(alpha = 0.85f),
-                radius = 12.dp.toPx(),
-                center = Offset(cx, cy),
-                style = Stroke(
-                    width = 1.6.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            if (showSelectionBox) {
+                if (abs(state.normX - 0.5f) < 0.018f) {
+                    drawLine(
+                        color = Color(0xFF38BDF8).copy(alpha = 0.72f),
+                        start = Offset(bounds.left + pageW * 0.5f, bounds.top),
+                        end = Offset(bounds.left + pageW * 0.5f, bounds.bottom),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    )
+                }
+                if (abs(state.normY - 0.5f) < 0.018f) {
+                    drawLine(
+                        color = Color(0xFF38BDF8).copy(alpha = 0.72f),
+                        start = Offset(bounds.left, bounds.top + pageH * 0.5f),
+                        end = Offset(bounds.right, bounds.top + pageH * 0.5f),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    )
+                }
+            }
+            if (showTargetHandle) {
+                drawCircle(
+                    color = Color(0xFF2563EB).copy(alpha = 0.85f),
+                    radius = 12.dp.toPx(),
+                    center = Offset(cx, cy),
+                    style = Stroke(
+                        width = 1.6.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
                 )
-            )
-            drawCircle(
-                color = Color(0xFF2563EB),
-                radius = 3.5.dp.toPx(),
-                center = Offset(cx, cy)
-            )
+                drawCircle(
+                    color = Color(0xFF2563EB),
+                    radius = 3.5.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+            }
         }
     }
 }
 
 /**
  * Full-featured Watermark Studio Panel supporting Text, Logo/Image, Text+Logo,
- * 3x3 + Drag Placement, Tiled Grids, All RGB/HSV/Hex Colors, Opacity, Angle, Layering, & Page Ranges.
+ * 3x3 + Drag Placement, Tiled Grids, 16 Fonts, All RGB/HSV/Hex Colors, Opacity, Angle, Layering, & Page Ranges.
  */
 @Composable
 fun PdfWatermarkEditorPanel(
@@ -396,7 +491,8 @@ fun PdfWatermarkEditorPanel(
     pageCount: Int,
     customFileName: String,
     onCustomFileNameChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFullScreenStudio: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -454,6 +550,24 @@ fun PdfWatermarkEditorPanel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (onOpenFullScreenStudio != null) {
+            LiquidGlassButton(
+                onClick = onOpenFullScreenStudio,
+                tone = GlassTone.Cobalt,
+                cornerRadius = 18.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("watermark_open_fullscreen_studio")
+            ) {
+                Icon(Icons.Outlined.Fullscreen, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open Full-Screen Gesture Studio", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Outlined.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+
         // 1. Watermark Type & Content (Text / Logo / Both)
         ToolSectionCard(title = "Watermark Content", icon = Icons.Outlined.WaterDrop) {
             Row(
@@ -507,22 +621,16 @@ fun PdfWatermarkEditorPanel(
                     }
                 }
 
-                // Font style selector
+                // Font style selector (16 fonts rendered in their real font faces)
                 Text(
-                    text = "Font Style",
+                    text = "Font Style (${state.font.label})",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                WrapRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
-                    PdfWatermarkFont.entries.forEach { fontOpt ->
-                        LiquidGlassChip(
-                            selected = state.font == fontOpt,
-                            onClick = { onStateChange(state.copy(font = fontOpt)) },
-                            label = fontOpt.label,
-                            icon = Icons.Outlined.TextFields
-                        )
-                    }
-                }
+                WatermarkFontSelectorRow(
+                    selectedFont = state.font,
+                    onSelectFont = { onStateChange(state.copy(font = it)) }
+                )
 
                 Text(
                     text = "Text Size: ${state.fontSizePt.roundToInt()} pt",
@@ -532,7 +640,7 @@ fun PdfWatermarkEditorPanel(
                 Slider(
                     value = state.fontSizePt,
                     onValueChange = { onStateChange(state.copy(fontSizePt = it)) },
-                    valueRange = 12f..96f
+                    valueRange = 12f..120f
                 )
             }
 
@@ -644,7 +752,7 @@ fun PdfWatermarkEditorPanel(
                     Slider(
                         value = state.logoWidthFraction,
                         onValueChange = { onStateChange(state.copy(logoWidthFraction = it)) },
-                        valueRange = 0.08f..0.75f
+                        valueRange = 0.06f..0.85f
                     )
                 } else {
                     Row(
@@ -999,7 +1107,79 @@ fun PdfWatermarkEditorPanel(
 }
 
 @Composable
-private fun WatermarkCustomColorPicker(
+internal fun WatermarkFontSelectorRow(
+    selectedFont: PdfWatermarkFont,
+    onSelectFont: (PdfWatermarkFont) -> Unit,
+    darkSurface: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PdfWatermarkFont.entries.forEach { fontOpt ->
+            val selected = selectedFont == fontOpt
+            val family = remember(fontOpt) { watermarkComposeFontFamily(fontOpt) }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = when {
+                    selected && darkSurface -> Color(0xFF2563EB).copy(alpha = 0.34f)
+                    selected -> MaterialTheme.colorScheme.primaryContainer
+                    darkSurface -> Color.White.copy(alpha = 0.08f)
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = androidx.compose.foundation.BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = when {
+                        selected && darkSurface -> Color(0xFF60A5FA)
+                        selected -> MaterialTheme.colorScheme.primary
+                        darkSurface -> Color.White.copy(alpha = 0.16f)
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    }
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelectFont(fontOpt) }
+                    .testTag("watermark_font_${fontOpt.name.lowercase()}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        text = fontOpt.label,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = family,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = when {
+                            selected && darkSurface -> Color.White
+                            selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            darkSurface -> Color.White.copy(alpha = 0.92f)
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Text(
+                        text = fontOpt.category,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when {
+                            selected && darkSurface -> Color.White.copy(alpha = 0.78f)
+                            selected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                            darkSurface -> Color.White.copy(alpha = 0.56f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WatermarkCustomColorPicker(
     colorRgb: Triple<Int, Int, Int>,
     onColorChanged: (Triple<Int, Int, Int>) -> Unit
 ) {
