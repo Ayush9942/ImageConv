@@ -29,6 +29,9 @@ import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary
 import com.tom_roush.pdfbox.util.Matrix
 import java.io.File
 import java.io.FileOutputStream
@@ -108,6 +111,33 @@ enum class PdfWatermarkPageScope(val label: String) {
     CUSTOM_RANGE("Page Range")
 }
 
+data class DetectedPdfFontInfo(
+    val cosKey: String,
+    val rawName: String,
+    val cleanName: String,
+    val matchedFont: PdfWatermarkFont,
+    val isBold: Boolean = false,
+    val isItalic: Boolean = false,
+    val foundOnCurrentPage: Boolean = true
+)
+
+data class PdfLinkOverlaySpec(
+    val id: String,
+    val pageIndex: Int = 0,
+    val url: String = "",
+    val displayText: String = "",
+    val normX: Float = 0.5f,
+    val normY: Float = 0.5f,
+    val hotspotNormW: Float = 0.30f,
+    val hotspotNormH: Float = 0.055f,
+    val fontSizePt: Float = 14f,
+    val colorRgb: Triple<Int, Int, Int> = Triple(29, 78, 216),
+    val underline: Boolean = true,
+    val usePdfFont: Boolean = true,
+    val detectedPdfFontRawName: String? = null,
+    val customFont: PdfWatermarkFont = PdfWatermarkFont.SANS_REGULAR
+)
+
 data class PdfEditOverlaySpec(
     val pageIndex: Int = 0,
     val textContent: String = "",
@@ -139,7 +169,8 @@ data class PdfEditOverlaySpec(
     val watermarkBehindContent: Boolean = false,
     val watermarkPageScope: PdfWatermarkPageScope = PdfWatermarkPageScope.ALL_PAGES,
     val watermarkPageRangeText: String = "",
-    val watermarkAllPages: Boolean = true
+    val watermarkAllPages: Boolean = true,
+    val links: List<PdfLinkOverlaySpec> = emptyList()
 )
 
 /**
@@ -852,6 +883,105 @@ object PdfToolkitEngine {
                 }
             }
 
+            // Clickable PDF Hyperlinks (visible label OR invisible hotspot area + PDAnnotationLink)
+            if (spec.links.isNotEmpty() && doc.numberOfPages > 0) {
+                val detectedInDoc = inspectFontsFromDocument(doc, targetIdx)
+                spec.links
+                    .filter { normalizeLinkUri(it.url).isNotEmpty() }
+                    .groupBy { it.pageIndex.coerceIn(0, doc.numberOfPages - 1) }
+                    .forEach { (pgIdx, pageLinks) ->
+                        val pg = doc.getPage(pgIdx)
+                        val box = pg.cropBox ?: pg.mediaBox
+                        val pgW = box.width.coerceAtLeast(1f)
+                        val pgH = box.height.coerceAtLeast(1f)
+                        val fontScale = (min(pgW, pgH) / 595f).coerceIn(0.65f, 2.0f)
+
+                        PDPageContentStream(doc, pg, PDPageContentStream.AppendMode.APPEND, true, true).use { linkCs ->
+                            pageLinks.forEach { link ->
+                                val uriString = normalizeLinkUri(link.url)
+                                val cx = box.lowerLeftX + link.normX.coerceIn(0.05f, 0.95f) * pgW
+                                val cy = box.lowerLeftY + (1f - link.normY.coerceIn(0.05f, 0.95f)) * pgH
+                                val visibleLabel = link.displayText.trim()
+
+                                val annotRect: PDRectangle
+                                if (visibleLabel.isNotEmpty()) {
+                                    val fontSize = (link.fontSizePt * fontScale).coerceIn(8f, 72f)
+                                    val (linkFont, drawableLabel) = resolveLinkPdfFont(
+                                        context = context,
+                                        doc = doc,
+                                        page = pg,
+                                        link = link,
+                                        detectedInDoc = detectedInDoc,
+                                        rawText = visibleLabel
+                                    )
+                                    val finalText = drawableLabel.ifEmpty { visibleLabel }
+                                    val textWidth = runCatching {
+                                        linkFont.getStringWidth(finalText) / 1000f * fontSize
+                                    }.getOrDefault(finalText.length * fontSize * 0.52f).coerceAtLeast(18f)
+                                    val textHeight = fontSize * 0.74f
+
+                                    val textLeft = (cx - textWidth * 0.5f).coerceIn(
+                                        box.lowerLeftX + 6f,
+                                        (box.lowerLeftX + pgW - textWidth - 6f).coerceAtLeast(box.lowerLeftX + 6f)
+                                    )
+                                    val textBaseline = (cy - textHeight * 0.42f).coerceIn(
+                                        box.lowerLeftY + 10f,
+                                        (box.lowerLeftY + pgH - fontSize - 6f).coerceAtLeast(box.lowerLeftY + 10f)
+                                    )
+
+                                    val lr = link.colorRgb.first.coerceIn(0, 255)
+                                    val lg = link.colorRgb.second.coerceIn(0, 255)
+                                    val lb = link.colorRgb.third.coerceIn(0, 255)
+                                    linkCs.setNonStrokingColor(lr, lg, lb)
+                                    linkCs.setStrokingColor(lr, lg, lb)
+
+                                    linkCs.beginText()
+                                    linkCs.setFont(linkFont, fontSize)
+                                    linkCs.newLineAtOffset(textLeft, textBaseline)
+                                    linkCs.showText(finalText)
+                                    linkCs.endText()
+
+                                    if (link.underline) {
+                                        val underlineY = textBaseline - (fontSize * 0.14f).coerceAtLeast(1.2f)
+                                        linkCs.setLineWidth((fontSize * 0.065f).coerceIn(0.75f, 2.5f))
+                                        linkCs.moveTo(textLeft, underlineY)
+                                        linkCs.lineTo(textLeft + textWidth, underlineY)
+                                        linkCs.stroke()
+                                    }
+
+                                    val padX = 6f
+                                    val padY = (fontSize * 0.32f).coerceAtLeast(4f)
+                                    annotRect = PDRectangle(
+                                        (textLeft - padX).coerceAtLeast(box.lowerLeftX),
+                                        (textBaseline - padY).coerceAtLeast(box.lowerLeftY),
+                                        (textWidth + padX * 2f).coerceAtMost(pgW),
+                                        (fontSize + padY * 1.4f).coerceAtLeast(18f)
+                                    )
+                                } else {
+                                    val boxW = (link.hotspotNormW.coerceIn(0.08f, 0.90f) * pgW).coerceAtLeast(24f)
+                                    val boxH = (link.hotspotNormH.coerceIn(0.03f, 0.35f) * pgH).coerceAtLeast(18f)
+                                    val left = (cx - boxW * 0.5f).coerceIn(
+                                        box.lowerLeftX,
+                                        (box.lowerLeftX + pgW - boxW).coerceAtLeast(box.lowerLeftX)
+                                    )
+                                    val bottom = (cy - boxH * 0.5f).coerceIn(
+                                        box.lowerLeftY,
+                                        (box.lowerLeftY + pgH - boxH).coerceAtLeast(box.lowerLeftY)
+                                    )
+                                    annotRect = PDRectangle(left, bottom, boxW, boxH)
+                                }
+
+                                val annotation = PDAnnotationLink().apply {
+                                    rectangle = annotRect
+                                    action = PDActionURI().apply { uri = uriString }
+                                    borderStyle = PDBorderStyleDictionary().apply { width = 0f }
+                                }
+                                pg.annotations.add(annotation)
+                            }
+                        }
+                    }
+            }
+
             // Optional Watermark (Text, Logo, or Both) with full positioning, rotation, color, opacity & tiling
             val hasWmText = spec.watermarkText.isNotBlank()
             val wmLogoBmp = spec.watermarkLogoBitmap?.takeIf { !it.isRecycled }
@@ -1186,6 +1316,165 @@ object PdfToolkitEngine {
             }
         }
         return result.distinct()
+    }
+
+    /**
+     * Inspects all embedded and standard fonts declared in the imported PDF (prioritizing [pageIndex],
+     * then scanning other pages so cover pages still reveal the document's body typography).
+     */
+    fun inspectPdfFonts(
+        context: Context,
+        pdfFile: File,
+        pageIndex: Int = 0
+    ): List<DetectedPdfFontInfo> {
+        ensureInit(context)
+        return runCatching {
+            PDDocument.load(pdfFile).use { doc ->
+                inspectFontsFromDocument(doc, pageIndex)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun inspectFontsFromDocument(
+        doc: PDDocument,
+        priorityPageIndex: Int
+    ): List<DetectedPdfFontInfo> {
+        if (doc.numberOfPages <= 0) return emptyList()
+        val safeIdx = priorityPageIndex.coerceIn(0, doc.numberOfPages - 1)
+        val orderedPages = buildList {
+            add(safeIdx)
+            val limit = min(doc.numberOfPages, 12)
+            for (i in 0 until limit) {
+                if (i != safeIdx) add(i)
+            }
+        }
+        val seenByCleanName = LinkedHashMap<String, DetectedPdfFontInfo>()
+        for (pgIdx in orderedPages) {
+            val res = doc.getPage(pgIdx).resources ?: continue
+            val fontNames = res.fontNames ?: continue
+            for (cosName in fontNames) {
+                val font = runCatching { res.getFont(cosName) }.getOrNull() ?: continue
+                val raw = font.name.orEmpty().trim()
+                if (raw.isEmpty()) continue
+                val stripped = raw.replace(Regex("^[A-Z]{6}\\+"), "")
+                val clean = formatHumanFontName(stripped)
+                val descriptor = runCatching { font.fontDescriptor }.getOrNull()
+                val isBold = stripped.contains("Bold", ignoreCase = true) ||
+                    stripped.contains("Black", ignoreCase = true) ||
+                    stripped.contains("Heavy", ignoreCase = true) ||
+                    (descriptor?.fontWeight ?: 400f) >= 600f
+                val isItalic = stripped.contains("Italic", ignoreCase = true) ||
+                    stripped.contains("Oblique", ignoreCase = true) ||
+                    (descriptor?.isItalic == true)
+                val isSerif = descriptor?.isSerif == true
+                val isFixedPitch = descriptor?.isFixedPitch == true
+                val matched = mapPdfFontToWatermarkFont(stripped, isSerif, isFixedPitch, isBold)
+
+                val info = DetectedPdfFontInfo(
+                    cosKey = cosName.name,
+                    rawName = raw,
+                    cleanName = clean,
+                    matchedFont = matched,
+                    isBold = isBold,
+                    isItalic = isItalic,
+                    foundOnCurrentPage = pgIdx == safeIdx
+                )
+                val existing = seenByCleanName[clean]
+                if (existing == null || (!existing.foundOnCurrentPage && info.foundOnCurrentPage)) {
+                    seenByCleanName[clean] = info
+                }
+            }
+        }
+        return seenByCleanName.values.toList()
+    }
+
+    private fun formatHumanFontName(strippedName: String): String {
+        return strippedName
+            .replace("PSMT", "")
+            .replace("MT", "")
+            .replace("-", " ")
+            .replace("_", " ")
+            .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifBlank { strippedName }
+    }
+
+    private fun mapPdfFontToWatermarkFont(
+        name: String,
+        isSerif: Boolean,
+        isFixedPitch: Boolean,
+        isBold: Boolean
+    ): PdfWatermarkFont {
+        val lower = name.lowercase(Locale.ROOT)
+        return when {
+            "montserrat" in lower -> PdfWatermarkFont.MONTSERRAT
+            "jakarta" in lower -> PdfWatermarkFont.PLUS_JAKARTA
+            "spacegrotesk" in lower || "space grotesk" in lower -> PdfWatermarkFont.SPACE_GROTESK
+            "oswald" in lower -> PdfWatermarkFont.OSWALD
+            "bebas" in lower -> PdfWatermarkFont.BEBAS_NEUE
+            "playfair" in lower -> PdfWatermarkFont.PLAYFAIR
+            "cinzel" in lower -> PdfWatermarkFont.CINZEL
+            "lora" in lower -> PdfWatermarkFont.LORA
+            "pacifico" in lower -> PdfWatermarkFont.PACIFICO
+            "dancing" in lower -> PdfWatermarkFont.DANCING_SCRIPT
+            "caveat" in lower -> PdfWatermarkFont.CAVEAT
+            "jetbrains" in lower -> PdfWatermarkFont.JETBRAINS_MONO
+            isFixedPitch || "courier" in lower || "mono" in lower || "consolas" in lower -> {
+                if ("jetbrains" in lower || "fira" in lower) PdfWatermarkFont.JETBRAINS_MONO else PdfWatermarkFont.MONO_BOLD
+            }
+            isSerif || "times" in lower || "georgia" in lower || "garamond" in lower || "cambria" in lower -> {
+                if (isBold) PdfWatermarkFont.SERIF_BOLD else PdfWatermarkFont.LORA
+            }
+            else -> if (isBold) PdfWatermarkFont.SANS_BOLD else PdfWatermarkFont.SANS_REGULAR
+        }
+    }
+
+    private fun resolveLinkPdfFont(
+        context: Context,
+        doc: PDDocument,
+        page: PDPage,
+        link: PdfLinkOverlaySpec,
+        detectedInDoc: List<DetectedPdfFontInfo>,
+        rawText: String
+    ): Pair<PDFont, String> {
+        if (!link.usePdfFont) {
+            return resolveWatermarkPdfFont(context, doc, link.customFont, rawText)
+        }
+        val cleanText = rawText.replace('\n', ' ').replace('\r', ' ').trim()
+        val targetInfo = detectedInDoc.firstOrNull { it.rawName == link.detectedPdfFontRawName }
+            ?: detectedInDoc.firstOrNull()
+
+        if (targetInfo != null) {
+            val resFontNames = page.resources?.fontNames
+            val pageFont = resFontNames?.firstNotNullOfOrNull { cos ->
+                val candidate = runCatching { page.resources.getFont(cos) }.getOrNull()
+                if (candidate != null && candidate.name == targetInfo.rawName) candidate else null
+            }
+            val isSubsetted = targetInfo.rawName.matches(Regex("^[A-Z]{6}\\+.*"))
+            if (pageFont != null && !isSubsetted) {
+                val canMeasure = runCatching { pageFont.getStringWidth(cleanText) }.isSuccess
+                if (canMeasure) {
+                    return pageFont to cleanText
+                }
+            }
+            return resolveWatermarkPdfFont(context, doc, targetInfo.matchedFont, rawText)
+        }
+        return resolveWatermarkPdfFont(context, doc, link.customFont, rawText)
+    }
+
+    fun normalizeLinkUri(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        val lower = trimmed.lowercase(Locale.ROOT)
+        return when {
+            lower.startsWith("http://") ||
+                lower.startsWith("https://") ||
+                lower.startsWith("mailto:") ||
+                lower.startsWith("tel:") -> trimmed
+            "@" in trimmed && " " !in trimmed && "/" !in trimmed -> "mailto:$trimmed"
+            else -> "https://$trimmed"
+        }
     }
 
     private fun resolveWatermarkPdfFont(

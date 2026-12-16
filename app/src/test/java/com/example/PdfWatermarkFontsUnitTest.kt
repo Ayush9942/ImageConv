@@ -47,4 +47,14 @@ class PdfWatermarkFontsUnitTest {
         assertEquals(listOf(1, 2, 3, 4), PdfToolkitEngine.parsePageRange("2-5", totalPages = 5))
         assertEquals(listOf(0, 2, 3), PdfToolkitEngine.parsePageRange("1, 3-4, 99", totalPages = 5))
     }
+
+    @Test
+    fun normalizeLinkUriHandlesDomainsEmailsAndSchemes() {
+        assertEquals("https://example.com", PdfToolkitEngine.normalizeLinkUri("example.com"))
+        assertEquals("https://example.com/docs", PdfToolkitEngine.normalizeLinkUri("https://example.com/docs"))
+        assertEquals("http://localhost:8080", PdfToolkitEngine.normalizeLinkUri("http://localhost:8080"))
+        assertEquals("mailto:hello@example.com", PdfToolkitEngine.normalizeLinkUri("hello@example.com"))
+        assertEquals("tel:+15551234567", PdfToolkitEngine.normalizeLinkUri("tel:+15551234567"))
+        assertEquals("", PdfToolkitEngine.normalizeLinkUri("   "))
+    }
 }

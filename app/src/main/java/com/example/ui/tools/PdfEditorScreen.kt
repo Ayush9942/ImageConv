@@ -74,10 +74,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.example.data.ExportableFile
 import com.example.data.ImageStorageRepository
 import com.example.data.ToolkitExportHelper
+import com.example.tools.pdf.DetectedPdfFontInfo
 import com.example.tools.pdf.PdfEditOverlaySpec
+import com.example.tools.pdf.PdfLinkOverlaySpec
 import com.example.tools.pdf.PdfToolkitEngine
 import com.example.tools.pdf.PdfWatermarkLayout
 import com.example.tools.pdf.PdfWatermarkPageScope
@@ -100,6 +104,7 @@ import kotlin.math.roundToInt
 
 private enum class PdfEditTab(val label: String) {
     TEXT("Text"),
+    LINKS("Link"),
     SIGN("Sign"),
     WATERMARK("Watermark")
 }
@@ -142,8 +147,17 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
     // Watermark Studio
     var watermarkState by remember { mutableStateOf(PdfWatermarkEditorState()) }
 
+    // Clickable Hyperlinks + In-PDF Font Detection
+    var links by remember { mutableStateOf<List<PdfLinkOverlaySpec>>(emptyList()) }
+    var selectedLinkId by remember { mutableStateOf<String?>(null) }
+    var detectedPdfFonts by remember { mutableStateOf<List<DetectedPdfFontInfo>>(emptyList()) }
+
     val latestActiveTab by rememberUpdatedState(activeTab)
     val latestWatermarkState by rememberUpdatedState(watermarkState)
+    val latestLinks by rememberUpdatedState(links)
+    val latestSelectedLinkId by rememberUpdatedState(selectedLinkId)
+    val latestCurrentPage by rememberUpdatedState(currentPage)
+    val latestDetectedPdfFonts by rememberUpdatedState(detectedPdfFonts)
     val latestPageBitmap by rememberUpdatedState(pageBitmap)
 
     var customName by remember { mutableStateOf("edited_document") }
@@ -155,12 +169,15 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
 
     LaunchedEffect(pdfFile, currentPage) {
         val file = pdfFile ?: return@LaunchedEffect
-        val rendered = withContext(Dispatchers.IO) {
-            runCatching { PdfToolkitEngine.renderPageBitmap(file, currentPage, 900) }.getOrNull()
+        val (rendered, fonts) = withContext(Dispatchers.IO) {
+            val bmp = runCatching { PdfToolkitEngine.renderPageBitmap(file, currentPage, 900) }.getOrNull()
+            val detected = runCatching { PdfToolkitEngine.inspectPdfFonts(context, file, currentPage) }.getOrDefault(emptyList())
+            bmp to detected
         }
         if (rendered != null) {
             pageBitmap = rendered
         }
+        detectedPdfFonts = fonts
     }
 
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -174,6 +191,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         Triple(f, n, PdfToolkitEngine.getPageCount(f))
                     }
                     pdfFile = file; pdfName = name; pageCount = count; currentPage = 0
+                    links = emptyList(); selectedLinkId = null; detectedPdfFonts = emptyList()
                     customName = "${ImageStorageRepository.stripExtension(name)}_edited"
                 } catch (e: Exception) {
                     error = e.message ?: "Unable to open PDF."
@@ -230,7 +248,8 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                     watermarkBehindContent = watermarkState.behindContent,
                                     watermarkPageScope = watermarkState.pageScope,
                                     watermarkPageRangeText = watermarkState.pageRangeText,
-                                    watermarkAllPages = watermarkState.pageScope == PdfWatermarkPageScope.ALL_PAGES
+                                    watermarkAllPages = watermarkState.pageScope == PdfWatermarkPageScope.ALL_PAGES,
+                                    links = links
                                 ),
                                 customName = customName
                             )
@@ -252,9 +271,26 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
         }
     }
 
+    val addLinkAtPoint: (Float, Float) -> Unit = { nx, ny ->
+        val newId = "link_${System.nanoTime()}"
+        val defaultPdfFont = detectedPdfFonts.firstOrNull()?.rawName
+        val newLink = PdfLinkOverlaySpec(
+            id = newId,
+            pageIndex = currentPage,
+            url = "https://",
+            displayText = "Open Link",
+            normX = nx,
+            normY = ny,
+            usePdfFont = true,
+            detectedPdfFontRawName = defaultPdfFont
+        )
+        links = links + newLink
+        selectedLinkId = newId
+    }
+
     ToolScaffold(
         title = "PDF Editor",
-        subtitle = "Text, annotations, signatures & watermarks",
+        subtitle = "Text, links, signatures & watermarks",
         onNavigateBack = onNavigateBack,
         snackbarHostState = snackbar,
         bottomContentPadding = if (pdfFile != null) 108.dp else 28.dp,
@@ -264,7 +300,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     LiquidGlassFloatingBar(
@@ -272,14 +308,23 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("pdf_editor_floating_toolbar")
                     ) {
-                        PdfEditTab.entries.forEach { tab ->
-                            LiquidGlassChip(
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                label = tab.label,
-                                backdrop = backdrop
-                            )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PdfEditTab.entries.forEach { tab ->
+                                LiquidGlassChip(
+                                    selected = activeTab == tab,
+                                    onClick = { activeTab = tab },
+                                    label = tab.label,
+                                    backdrop = backdrop
+                                )
+                            }
                         }
+                        Spacer(Modifier.width(4.dp))
                         LiquidGlassButton(
                             onClick = applyAndSavePdf,
                             enabled = !processing,
@@ -324,6 +369,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val previewHint = when (activeTab) {
                         PdfEditTab.TEXT -> "Tap anywhere on the page to position text"
+                        PdfEditTab.LINKS -> "Tap or drag anywhere on the page to place a clickable link"
                         PdfEditTab.SIGN -> "Tap vertically on the page to move signature position"
                         PdfEditTab.WATERMARK -> if (watermarkState.layout == PdfWatermarkLayout.SINGLE) {
                             "Tap or drag anywhere on the page to position watermark"
@@ -338,7 +384,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
 
-                    val updatePointOnPage: (Offset, Int, Int) -> Unit = { offset, boxW, boxH ->
+                    val updatePointOnPage: (Offset, Int, Int, Boolean) -> Unit = { offset, boxW, boxH, createLinkIfNone ->
                         val bmp = latestPageBitmap
                         val bounds = computeFittedPageBounds(
                             containerWidth = boxW.toFloat(),
@@ -352,6 +398,30 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             PdfEditTab.TEXT -> {
                                 textNormX = nx.coerceIn(0.05f, 0.85f)
                                 textNormY = ny.coerceIn(0.08f, 0.92f)
+                            }
+                            PdfEditTab.LINKS -> {
+                                val pg = latestCurrentPage
+                                val curList = latestLinks
+                                val target = curList.firstOrNull { it.id == latestSelectedLinkId && it.pageIndex == pg }
+                                    ?: curList.firstOrNull { it.pageIndex == pg }
+                                if (target != null) {
+                                    links = curList.map { if (it.id == target.id) it.copy(normX = nx, normY = ny) else it }
+                                    selectedLinkId = target.id
+                                } else if (createLinkIfNone) {
+                                    val newId = "link_${System.nanoTime()}"
+                                    val defaultFont = latestDetectedPdfFonts.firstOrNull()?.rawName
+                                    links = curList + PdfLinkOverlaySpec(
+                                        id = newId,
+                                        pageIndex = pg,
+                                        url = "https://",
+                                        displayText = "Open Link",
+                                        normX = nx,
+                                        normY = ny,
+                                        usePdfFont = true,
+                                        detectedPdfFontRawName = defaultFont
+                                    )
+                                    selectedLinkId = newId
+                                }
                             }
                             PdfEditTab.SIGN -> {
                                 sigY = ny.coerceIn(0.10f, 0.92f)
@@ -377,16 +447,17 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                 .fillMaxSize()
                                 .pointerInput(Unit) {
                                     detectTapGestures { offset ->
-                                        updatePointOnPage(offset, size.width, size.height)
+                                        updatePointOnPage(offset, size.width, size.height, true)
                                     }
                                 }
                                 .pointerInput(Unit) {
                                     detectDragGestures { change, _ ->
-                                        if (latestActiveTab == PdfEditTab.WATERMARK &&
-                                            latestWatermarkState.layout == PdfWatermarkLayout.SINGLE
+                                        if (latestActiveTab == PdfEditTab.LINKS ||
+                                            (latestActiveTab == PdfEditTab.WATERMARK &&
+                                                latestWatermarkState.layout == PdfWatermarkLayout.SINGLE)
                                         ) {
                                             change.consume()
-                                            updatePointOnPage(change.position, size.width, size.height)
+                                            updatePointOnPage(change.position, size.width, size.height, false)
                                         }
                                     }
                                 },
@@ -404,6 +475,16 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                     pageBitmapWidth = bmp.width,
                                     pageBitmapHeight = bmp.height,
                                     showTargetHandle = activeTab == PdfEditTab.WATERMARK,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                PdfLinkPreviewOverlay(
+                                    links = links,
+                                    selectedLinkId = selectedLinkId,
+                                    currentPageIndex = currentPage,
+                                    detectedPdfFonts = detectedPdfFonts,
+                                    pageBitmapWidth = bmp.width,
+                                    pageBitmapHeight = bmp.height,
+                                    highlightInteractiveBoxes = activeTab == PdfEditTab.LINKS,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -550,6 +631,34 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         }
                     }
 
+                    PdfEditTab.LINKS -> {
+                        PdfLinkEditorPanel(
+                            links = links,
+                            selectedLinkId = selectedLinkId,
+                            currentPageIndex = currentPage,
+                            detectedPdfFonts = detectedPdfFonts,
+                            onAddLink = { addLinkAtPoint(0.50f, 0.50f) },
+                            onSelectLink = { item ->
+                                selectedLinkId = item.id
+                                if (item.pageIndex != currentPage && item.pageIndex in 0 until pageCount) {
+                                    currentPage = item.pageIndex
+                                }
+                            },
+                            onUpdateSelectedLink = { updated ->
+                                links = links.map { if (it.id == updated.id) updated else it }
+                                selectedLinkId = updated.id
+                            },
+                            onDeleteSelectedLink = {
+                                val targetId = selectedLinkId ?: links.firstOrNull { it.pageIndex == currentPage }?.id
+                                if (targetId != null) {
+                                    links = links.filterNot { it.id == targetId }
+                                    selectedLinkId = links.firstOrNull { it.pageIndex == currentPage }?.id ?: links.firstOrNull()?.id
+                                }
+                            },
+                            onOpenFullScreenStudio = { fullScreenPage = true }
+                        )
+                    }
+
                     PdfEditTab.SIGN -> {
                         ToolSectionCard(title = "Signature Stamp", icon = Icons.Outlined.Draw) {
                             Text(
@@ -659,7 +768,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
         UnifiedExportCard(results, snackbar)
     }
 
-    // ── FULL-SCREEN WATERMARK GESTURE STUDIO OR PDF PAGE VIEWER ─────────────────
+    // ── FULL-SCREEN WATERMARK STUDIO, LINK STUDIO, OR PDF PAGE VIEWER ────────────
     val currentBmp = pageBitmap
     if (fullScreenPage && currentBmp != null && activeTab == PdfEditTab.WATERMARK) {
         FullScreenPdfWatermarkStudio(
@@ -670,6 +779,41 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
             onNextPage = { if (currentPage < pageCount - 1) currentPage++ },
             state = watermarkState,
             onStateChange = { watermarkState = it },
+            processing = processing,
+            onSavePdf = {
+                applyAndSavePdf()
+                fullScreenPage = false
+            },
+            onDismiss = { fullScreenPage = false }
+        )
+    } else if (fullScreenPage && currentBmp != null && activeTab == PdfEditTab.LINKS) {
+        FullScreenPdfLinkStudio(
+            pageBitmap = currentBmp,
+            currentPage = currentPage,
+            pageCount = pageCount,
+            onPreviousPage = { if (currentPage > 0) currentPage-- },
+            onNextPage = { if (currentPage < pageCount - 1) currentPage++ },
+            links = links,
+            selectedLinkId = selectedLinkId,
+            detectedPdfFonts = detectedPdfFonts,
+            onAddLink = { addLinkAtPoint(0.50f, 0.50f) },
+            onSelectLink = { item ->
+                selectedLinkId = item.id
+                if (item.pageIndex != currentPage && item.pageIndex in 0 until pageCount) {
+                    currentPage = item.pageIndex
+                }
+            },
+            onUpdateSelectedLink = { updated ->
+                links = links.map { if (it.id == updated.id) updated else it }
+                selectedLinkId = updated.id
+            },
+            onDeleteSelectedLink = {
+                val targetId = selectedLinkId ?: links.firstOrNull { it.pageIndex == currentPage }?.id
+                if (targetId != null) {
+                    links = links.filterNot { it.id == targetId }
+                    selectedLinkId = links.firstOrNull { it.pageIndex == currentPage }?.id ?: links.firstOrNull()?.id
+                }
+            },
             processing = processing,
             onSavePdf = {
                 applyAndSavePdf()
@@ -711,6 +855,7 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                         Text(
                             text = when (activeTab) {
                                 PdfEditTab.WATERMARK -> "Tap or drag to move watermark"
+                                PdfEditTab.LINKS -> "Tap or drag to place link"
                                 PdfEditTab.SIGN -> "Tap vertically to set signature height"
                                 PdfEditTab.TEXT -> "Tap anywhere on the page to place text marker"
                             },
@@ -740,6 +885,16 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                                     PdfEditTab.WATERMARK -> {
                                         if (latestWatermarkState.layout == PdfWatermarkLayout.SINGLE) {
                                             watermarkState = latestWatermarkState.copy(normX = nx, normY = ny)
+                                        }
+                                    }
+                                    PdfEditTab.LINKS -> {
+                                        val pg = latestCurrentPage
+                                        val curList = latestLinks
+                                        val target = curList.firstOrNull { it.id == latestSelectedLinkId && it.pageIndex == pg }
+                                            ?: curList.firstOrNull { it.pageIndex == pg }
+                                        if (target != null) {
+                                            links = curList.map { if (it.id == target.id) it.copy(normX = nx, normY = ny) else it }
+                                            selectedLinkId = target.id
                                         }
                                     }
                                     PdfEditTab.SIGN -> sigY = ny.coerceIn(0.10f, 0.92f)
@@ -783,6 +938,16 @@ fun PdfEditorScreen(onNavigateBack: () -> Unit) {
                             pageBitmapWidth = bmp.width,
                             pageBitmapHeight = bmp.height,
                             showTargetHandle = activeTab == PdfEditTab.WATERMARK,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        PdfLinkPreviewOverlay(
+                            links = links,
+                            selectedLinkId = selectedLinkId,
+                            currentPageIndex = currentPage,
+                            detectedPdfFonts = detectedPdfFonts,
+                            pageBitmapWidth = bmp.width,
+                            pageBitmapHeight = bmp.height,
+                            highlightInteractiveBoxes = false,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
